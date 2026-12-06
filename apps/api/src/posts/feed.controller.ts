@@ -19,11 +19,16 @@ export class FeedController {
   @ApiOperation({
     summary: 'List your home feed',
     description:
-      'Posts of the communities you subscribe to, in the same shape, paging ' +
-      'and sorts as GET /posts. Omits deleted and suspended communities, ' +
-      'communities you are banned from, posts removed by moderators, and ' +
-      'posts by accounts you have blocked. Pinned posts do not float: pins ' +
-      'belong to their community listing.',
+      'Posts of the communities you subscribe to (source=subscriptions, the ' +
+      'default), of the accounts you follow in any community you may read ' +
+      '(source=following), or both, each post once (source=all), in the same ' +
+      'shape, paging and sorts as GET /posts. Omits deleted and suspended ' +
+      'communities, private communities you are not a member of, communities ' +
+      'you are banned from or muted, nsfw communities unless you opted in, ' +
+      'posts removed by moderators, posts you hid, and posts by accounts you ' +
+      'have blocked; with following, also accounts that blocked you and ' +
+      'deleted accounts. Pinned posts do not float: pins belong to their ' +
+      'community listing.',
   })
   @ApiAuthenticated()
   @ApiOkResponse({ type: PostListResponse })

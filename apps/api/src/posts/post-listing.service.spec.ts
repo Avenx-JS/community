@@ -9,10 +9,17 @@ import { readableCommunitySql } from '../common/community-visibility';
 import type { CommunityModerationLogService } from '../communities/community-moderation-log.service';
 import type { CommunityRuleAcceptanceService } from '../communities/community-rule-acceptance.service';
 import type { NotificationsService } from '../notifications/notifications.service';
+import { eitherBlockedSql } from '../users/user-block-policy.service';
 import type { PostListSort } from './dto/post-listing-query.dto';
 import {
   FEED_COMMUNITIES_SQL,
+  FEED_FOLLOWED_AUTHORS_SQL,
+  FEED_FOLLOWED_UNBLOCKED_SQL,
+  FEED_UNBANNED_COMMUNITY_SQL,
   FEED_UNBLOCKED_AUTHOR_SQL,
+  feedScopes,
+  POST_COLUMNS,
+  postListingWhere,
   PostsService,
   VISIBLE_POST_SQL,
   POSTING_COMMUNITY_SQL,
@@ -244,6 +251,169 @@ describe('GET /feed', () => {
       'posts.created_at >= CURRENT_TIMESTAMP - INTERVAL 7 DAY',
     );
     expect(result).toMatchObject({ sort: 'top', time: 'week' });
+  });
+
+  it('source=subscriptions is the feed without source', async () => {
+    const without = harness();
+    const explicit = harness();
+    await without.service.findFeed({ sort: 'hot' }, 'user-1');
+    await explicit.service.findFeed(
+      { sort: 'hot', source: 'subscriptions' },
+      'user-1',
+    );
+    expect(explicit.statements).toEqual(without.statements);
+  });
+});
+
+describe('GET /feed?source=following', () => {
+  // Any community the caller may read, so the ban is checked on the post's
+  // own community and blocks in both directions.
+  const where = ` WHERE ${[
+    FEED_FOLLOWED_AUTHORS_SQL,
+    FEED_UNBANNED_COMMUNITY_SQL,
+    readableCommunitySql('posts.community_id', { nsfw: true, muted: true }),
+    VISIBLE_POST_SQL,
+    FEED_FOLLOWED_UNBLOCKED_SQL,
+    NOT_HIDDEN_BY_VIEWER_SQL,
+  ].join(' AND ')}`;
+
+  it("reads the followed accounts' posts as one indexed selection", async () => {
+    const { service, listing, count } = harness();
+    await service.findFeed(
+      { source: 'following', sort: 'new', page: 2, limit: 10 },
+      'user-1',
+    );
+    expect(listing().sql).toBe(
+      `SELECT ${POST_COLUMNS} FROM posts${where} ${ORDER.new}`,
+    );
+    expect(listing().values).toEqual([
+      ...Array<string>(6).fill('user-1'),
+      10,
+      10,
+    ]);
+    expect(count().sql).toBe(`SELECT COUNT(*) AS total FROM posts${where}`);
+    expect(count().values).toEqual(Array<string>(6).fill('user-1'));
+    expect(listing().sql).not.toContain(FEED_COMMUNITIES_SQL);
+  });
+
+  it('follows by primary key and never lists a deleted account', () => {
+    expect(FEED_FOLLOWED_AUTHORS_SQL).toContain(
+      'WHERE user_follows.follower_id = ?',
+    );
+    expect(FEED_FOLLOWED_AUTHORS_SQL).toContain('followee.deleted_at IS NULL');
+  });
+
+  it("checks an active ban on the post's own community", () => {
+    expect(FEED_UNBANNED_COMMUNITY_SQL).toContain(
+      'community_bans.community_id = posts.community_id',
+    );
+    expect(FEED_UNBANNED_COMMUNITY_SQL).toContain(
+      `AND ${ACTIVE_COMMUNITY_BAN_PREDICATE}`,
+    );
+  });
+
+  it('filters blocks in both directions', () => {
+    expect(FEED_FOLLOWED_UNBLOCKED_SQL).toBe(
+      `NOT ${eitherBlockedSql('?', 'posts.author_id')}`,
+    );
+  });
+
+  it.each(['new', 'hot', 'top', 'rising'] as const)(
+    'never floats pins (sort=%s)',
+    async (sort) => {
+      const { service, listing } = harness();
+      await service.findFeed({ source: 'following', sort }, 'user-1');
+      expect(listing().sql).toContain(ORDER[sort]);
+      expect(listing().sql).not.toContain('pinned_at IS NULL');
+    },
+  );
+});
+
+describe('GET /feed?source=all', () => {
+  const KEY: Record<PostListSort, string> = {
+    new: 'created_at',
+    hot: 'hot_rank',
+    top: 'score',
+    rising: 'rising_rank',
+  };
+
+  it.each(Object.entries(KEY))(
+    'sort=%s is a UNION of both selections, each cut to the page, ordered by %s',
+    async (sort, key) => {
+      const { service, listing, count } = harness();
+      await service.findFeed(
+        { source: 'all', sort: sort as PostListSort, page: 3, limit: 10 },
+        'user-1',
+      );
+      const subscriptions = postListingWhere(
+        { subscriber_id: 'user-1' },
+        sort as PostListSort,
+        sort === 'top' ? 'all' : undefined,
+        'user-1',
+      );
+      const following = postListingWhere(
+        { follower_id: 'user-1' },
+        sort as PostListSort,
+        sort === 'top' ? 'all' : undefined,
+        'user-1',
+      );
+      const branch = (where: string) =>
+        `(SELECT posts.id, posts.${key} FROM posts${where} ${ORDER[sort as PostListSort].replace(' OFFSET ?', '')})`;
+      expect(listing().sql).toContain(
+        `FROM (${branch(subscriptions.where)} UNION ${branch(following.where)}) feed INNER JOIN posts ON posts.id = feed.id ORDER BY feed.${key} DESC, feed.id DESC LIMIT ? OFFSET ?`,
+      );
+      // Each branch keeps the first offset + limit = 30 rows.
+      expect(listing().values).toEqual([
+        ...subscriptions.values,
+        30,
+        ...following.values,
+        30,
+        10,
+        20,
+      ]);
+      expect(count().sql).toBe(
+        `SELECT COUNT(*) AS total FROM (SELECT posts.id FROM posts${subscriptions.where} UNION SELECT posts.id FROM posts${following.where}) feed`,
+      );
+      expect(count().values).toEqual([
+        ...subscriptions.values,
+        ...following.values,
+      ]);
+      // UNION, never UNION ALL: a post in both branches is listed once.
+      expect(listing().sql).not.toContain('UNION ALL');
+      expect(count().sql).not.toContain('UNION ALL');
+    },
+  );
+
+  it('keeps the window of top and rising in both branches', async () => {
+    const { service, listing } = harness();
+    await service.findFeed(
+      { source: 'all', sort: 'top', time: 'day' },
+      'user-1',
+    );
+    expect(
+      listing().sql.split(
+        'posts.created_at >= CURRENT_TIMESTAMP - INTERVAL 1 DAY',
+      ),
+    ).toHaveLength(3);
+  });
+
+  it('subscriptions keep their one-way block filter in the union', () => {
+    const { where } = postListingWhere(
+      { subscriber_id: 'user-1' },
+      'new',
+      undefined,
+      'user-1',
+    );
+    expect(where).toContain(FEED_UNBLOCKED_AUTHOR_SQL);
+    expect(where).not.toContain(FEED_FOLLOWED_UNBLOCKED_SQL);
+  });
+
+  it.each([
+    ['subscriptions', [{ subscriber_id: 'u' }]],
+    ['following', [{ follower_id: 'u' }]],
+    ['all', [{ subscriber_id: 'u' }, { follower_id: 'u' }]],
+  ] as const)('feedScopes(%s)', (source, scopes) => {
+    expect(feedScopes(source, 'u')).toEqual(scopes);
   });
 });
 

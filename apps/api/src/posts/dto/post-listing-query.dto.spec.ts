@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from '@jest/globals';
 import { ValidationPipe } from '@nestjs/common';
 import { ListCommunityPostsDto } from './list-community-posts.dto';
-import { ListFeedDto } from './list-feed.dto';
+import { FEED_SOURCES, ListFeedDto } from './list-feed.dto';
 import { ListPostsDto } from './list-posts.dto';
 import { POST_LIST_SORTS, POST_TOP_WINDOWS } from './post-listing-query.dto';
 
@@ -74,6 +74,35 @@ describe('the feed and community queries', () => {
           { community_id: 'community-2' },
           { type: 'query', metatype },
         ),
+      ).rejects.toThrow();
+    },
+  );
+
+  it.each(FEED_SOURCES)('GET /feed accepts source=%s', async (source) => {
+    await expect(
+      pipe.transform(
+        { source, sort: 'top', time: 'week' },
+        { type: 'query', metatype: ListFeedDto },
+      ),
+    ).resolves.toMatchObject({ source, sort: 'top', time: 'week' });
+  });
+
+  it.each(['followers', 'ALL', 'subscribed', ''])(
+    'GET /feed refuses source=%p',
+    async (source) => {
+      await expect(
+        pipe.transform({ source }, { type: 'query', metatype: ListFeedDto }),
+      ).rejects.toThrow();
+    },
+  );
+
+  // source selects the caller's feed; the other listings have no caller
+  // relationship to select by.
+  it.each([ListPostsDto, ListCommunityPostsDto])(
+    '%p refuses source',
+    async (metatype) => {
+      await expect(
+        pipe.transform({ source: 'all' }, { type: 'query', metatype }),
       ).rejects.toThrow();
     },
   );

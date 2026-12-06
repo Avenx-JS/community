@@ -5407,6 +5407,20 @@ returns is a different resource. No property names the subscriber; it is
 always the token's user, and `community_id` or `subscribed` is `400`. As with
 saved posts, a suspended or banned account gets `403`.
 
+`source` selects which of the caller's relationships pick the posts. It is a
+parameter of the same route, not a route of its own: the resource is still
+the caller's feed, only the selection differs.
+
+| `source` | Posts |
+| --- | --- |
+| `subscriptions` (default) | Of the communities the caller subscribes to: the feed as it always was |
+| `following` | By the accounts the caller [follows](#following-users), in any community the caller may read |
+| `all` | Both, each post once |
+
+The envelope, paging, sorts, `time` and ranking are the same for every source.
+Any other value is `400`, and `GET /posts` and `GET /communities/:name/posts`
+refuse `source`.
+
 | Omitted | Why |
 | --- | --- |
 | Communities the caller does not subscribe to | It is the subscriptions' feed |
@@ -5422,6 +5436,37 @@ community listing. Pins do not float: they belong to their community's
 listing. The subscriptions are read through their primary key
 `(user_id, community_id)` as a semi-join, the ban and the block as one
 primary-key or `idx_community_bans_active` probe per row.
+
+**Following.** Following someone never reveals what the caller could not
+read anyway. `source=following` applies everything above except the
+subscriptions, plus:
+
+| Omitted | Why |
+| --- | --- |
+| Private communities the caller is not a member of (creator, subscriber or moderator) | `readableCommunitySql`, as on every content read. Restricted communities are readable by everyone, so their posts are listed |
+| Communities the caller is banned from now | Checked on the post's own community, since there is no subscription a ban would have deleted |
+| Communities the caller muted, and nsfw communities without `show_nsfw` | As on the subscriptions feed. Post labels (`nsfw`, `spoiler`) are returned, not filtered, as there |
+| Posts the caller hid | As on every listing of theirs |
+| Deleted accounts | Account deletion removes the follows; the filter is the guarantee |
+| Blocks in **either** direction | A block removes the pair's follows, so this reveals nothing; it only closes the race with a concurrent block |
+
+An unfollow, block, ban or privacy change applies on the next request: the
+follows are read in the same statement as the posts, never cached. A Redis
+cache of the followee ids was left out for that reason: the lookup is a
+primary-key range read, and a cache would need invalidating on follow,
+unfollow, block and account deletion to be correct.
+
+**Plans.** `source=following` reads the follows by their primary key
+`(follower_id, followee_id)` and each followee's posts by
+`idx_posts_author_created (author_id, created_at, id)` (migration 018), then
+sorts that set; no new index was needed. `source=all` is a `UNION` of the
+subscriptions and the following selections, not an `OR` across them, so
+each branch keeps its own index (community, author). Each branch is cut to
+the first `offset + limit` rows in the listing's order, which always contains
+the page, and `UNION` (distinct) over the id and the sort key lists a post
+selected by both once; the page is then joined to `posts` by primary key.
+The count is a `UNION` of the two id sets. `feed-following.mysql.spec.ts`
+asserts these plans.
 
 ### Removing and restoring content
 
@@ -6889,13 +6934,16 @@ accepted the rules learns that first.
 | --- | --- |
 | `GET /notifications`, `GET /notifications/unread-count` | Notifications whose `actor_id` is blocked in either direction are left out, by the same predicate in both, so the badge matches the list |
 | `GET /users/:username/posts`, `/comments`, `/communities` | `404` when the viewer and the user have blocked each other, either way |
-| `GET /feed` | Posts by accounts **the caller** has blocked are left out (`notBlockedByViewerSql`); see [Home feed](#home-feed) |
+| `GET /feed` | Posts by accounts **the caller** has blocked are left out (`notBlockedByViewerSql`); with `source=following`, blocks in either direction; see [Home feed](#home-feed) |
 
 **The feed filters one direction only.** Every other check is symmetric, but
 leaving out the posts of someone who blocked the caller would make the
 caller's own feed the way to discover that block: the same post would be in
 the community listing and missing from the feed. So only the caller's own
-blocks apply, which tells them nothing they do not know.
+blocks apply, which tells them nothing they do not know. The following
+selection (`GET /feed?source=following`) is the exception: a block already
+removes the pair's follows, so the author is gone from it either way, and
+checking both directions only closes the race with a concurrent block.
 
 **Notifications are filtered on read, never deleted.** A block is reversible;
 deleting would not be. Unblocking makes them visible again. The filter uses
@@ -7016,9 +7064,10 @@ notifies the followee.
 
 **Follow-ups, not in this migration.** Following is public: a
 `hide_follow_lists` preference, which would hide both lists from everyone but
-the owner, is deferred. So are posts of followed accounts in the home feed,
-`GET /users/me/following/posts`, a notification when a followed account
-posts, and the follow lists in the data export.
+the owner, is deferred. So are a notification when a followed account posts
+and the follow lists in the data export. Posts of followed accounts are in
+the home feed with [`GET /feed?source=following`](#home-feed); there is no
+`GET /users/me/following/posts` alias.
 
 ## Modmail
 
