@@ -6,6 +6,8 @@ import { ApiRateLimitInterceptor } from './common/api-rate-limit.interceptor';
 import { configureHttpSecurity } from './common/http-security';
 import { SafeApiExceptionFilter } from './common/safe-api-exception.filter';
 import { configureSwagger } from './common/swagger';
+import { registerGracefulShutdown } from './health/graceful-shutdown';
+import { HealthService } from './health/health.service';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
@@ -22,6 +24,7 @@ async function bootstrap() {
     }),
   );
   configureSwagger(app);
+  registerGracefulShutdown(app, app.get(HealthService));
   await app.listen(process.env.PORT ?? 3000);
 }
 void bootstrap();

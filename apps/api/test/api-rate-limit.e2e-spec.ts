@@ -64,6 +64,11 @@ class ApiRateLimitTestController {
     return { status: 'ok' };
   }
 
+  @Get('health/ready')
+  ready() {
+    return { status: 'ok' };
+  }
+
   @Post('posts')
   @UseGuards(TestIdentityGuard)
   createPost(@Req() request: TestRequest) {
@@ -188,7 +193,7 @@ describe('API rate limits (e2e)', () => {
     await app.close();
   });
 
-  it('limits anonymous reads and returns Retry-After while exempting health', async () => {
+  it('limits anonymous reads and returns Retry-After while exempting health and readiness', async () => {
     await request(app.getHttpServer()).get('/posts').expect(200);
     const limited = await request(app.getHttpServer())
       .get('/posts/post-1/comments')
@@ -196,6 +201,8 @@ describe('API rate limits (e2e)', () => {
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     await request(app.getHttpServer()).get('/health').expect(200);
     await request(app.getHttpServer()).get('/health').expect(200);
+    await request(app.getHttpServer()).get('/health/ready').expect(200);
+    await request(app.getHttpServer()).get('/health/ready').expect(200);
   });
 
   it('enforces authenticated creation limits by validated account identity', async () => {

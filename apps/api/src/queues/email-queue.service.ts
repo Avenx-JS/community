@@ -94,6 +94,16 @@ export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
     await this.emailTransport.send(message);
   }
 
+  // Resolves when the queue answers a read on its Redis connection (one HGET of
+  // its meta key); rejects when the queue did not start or Redis does not
+  // answer. Used by GET /health/ready, which bounds it with a timeout.
+  async ping(): Promise<void> {
+    if (!this.queue) {
+      throw new Error('Email queue is not initialised');
+    }
+    await this.queue.getVersion();
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.worker) {
       await this.worker.close();
