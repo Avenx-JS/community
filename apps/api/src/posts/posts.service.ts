@@ -40,13 +40,16 @@ import {
 } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { ListPostsDto } from './dto/list-posts.dto';
-import type { ListFeedDto } from './dto/list-feed.dto';
+import type { FeedSource, ListFeedDto } from './dto/list-feed.dto';
 import type {
   PostListingQueryDto,
   PostListSort,
   PostTopWindow,
 } from './dto/post-listing-query.dto';
-import { notBlockedByViewerSql } from '../users/user-block-policy.service';
+import {
+  eitherBlockedSql,
+  notBlockedByViewerSql,
+} from '../users/user-block-policy.service';
 import { ACTIVE_COMMUNITY_BAN_PREDICATE } from '../common/active-community-ban';
 import {
   NEW_POST_HOT_RANK_SQL,
@@ -222,11 +225,13 @@ export interface PostListDto {
   time?: PostTopWindow;
 }
 
-// Whose posts a listing reads: every visible post, one community's, or the
-// subscribed communities of one account (GET /feed).
+// Whose posts a listing reads: every visible post, one community's, the
+// subscribed communities of one account (GET /feed), or the accounts one
+// account follows (GET /feed?source=following).
 export interface PostListScope {
   community_id?: string;
   subscriber_id?: string;
+  follower_id?: string;
 }
 
 // The windows of sort=top and sort=rising, against created_at. Compared
@@ -264,6 +269,33 @@ export const FEED_UNBLOCKED_AUTHOR_SQL = notBlockedByViewerSql(
   'posts.author_id',
 );
 
+// The following feed's authors: the accounts the caller follows, read by the
+// primary key (follower_id, followee_id) as a semi-join, each followee's posts
+// then by idx_posts_author_created (author_id, created_at, id). Never a
+// deleted account: deletion removes its follows, the filter is the guarantee.
+export const FEED_FOLLOWED_AUTHORS_SQL = `posts.author_id IN (
+         SELECT user_follows.followee_id FROM user_follows
+         INNER JOIN users followee ON followee.id = user_follows.followee_id
+         WHERE user_follows.follower_id = ?
+           AND followee.deleted_at IS NULL
+       )`;
+
+// A followed account's posts come from any community, not only subscribed
+// ones, so the ban is checked on the post's own community: one probe of
+// idx_community_bans_active per row.
+export const FEED_UNBANNED_COMMUNITY_SQL = `NOT EXISTS (
+         SELECT 1 FROM community_bans
+         WHERE community_bans.community_id = posts.community_id
+           AND community_bans.user_id = ?
+           AND ${ACTIVE_COMMUNITY_BAN_PREDICATE}
+       )`;
+
+// Both directions, unlike FEED_UNBLOCKED_AUTHOR_SQL. A block removes the
+// pair's follows, so the author is already gone from this selection; the
+// filter only closes the race with a concurrent block, and tells the caller
+// nothing their following list does not. Two placeholders, the caller twice.
+export const FEED_FOLLOWED_UNBLOCKED_SQL = `NOT ${eitherBlockedSql('?', 'posts.author_id')}`;
+
 // Which communities' posts a listing shows: readable by the viewer (private
 // ones only to members) everywhere; on the cross-community listings
 // (GET /posts and the feed) not nsfw unless the viewer opted in; on the feed
@@ -272,7 +304,7 @@ export const FEED_UNBLOCKED_AUTHOR_SQL = notBlockedByViewerSql(
 export function postListingCommunitySql(scope: PostListScope): string {
   return readableCommunitySql('posts.community_id', {
     nsfw: !scope.community_id,
-    muted: Boolean(scope.subscriber_id),
+    muted: Boolean(scope.subscriber_id || scope.follower_id),
   });
 }
 
@@ -298,11 +330,19 @@ export function postListingWhere(
     conditions.push(FEED_COMMUNITIES_SQL);
     values.push(scope.subscriber_id);
   }
+  if (scope.follower_id) {
+    conditions.push(FEED_FOLLOWED_AUTHORS_SQL, FEED_UNBANNED_COMMUNITY_SQL);
+    values.push(scope.follower_id, scope.follower_id);
+  }
   conditions.push(postListingCommunitySql(scope), VISIBLE_POST_SQL);
   values.push(viewerId ?? null);
   if (scope.subscriber_id) {
     conditions.push(FEED_UNBLOCKED_AUTHOR_SQL);
     values.push(scope.subscriber_id);
+  }
+  if (scope.follower_id) {
+    conditions.push(FEED_FOLLOWED_UNBLOCKED_SQL);
+    values.push(scope.follower_id, scope.follower_id);
   }
   if (viewerId) {
     conditions.push(NOT_HIDDEN_BY_VIEWER_SQL);
@@ -338,6 +378,92 @@ export function postListingOrder(
     rising: 'rising_rank DESC, id DESC',
   }[sort];
   return `ORDER BY ${pins}${key}`;
+}
+
+// The persisted column each sort ranks by; with id it is the whole order.
+const POST_SORT_KEY: Record<PostListSort, string> = {
+  new: 'created_at',
+  hot: 'hot_rank',
+  top: 'score',
+  rising: 'rising_rank',
+};
+
+const QUALIFIED_POST_COLUMNS = POST_COLUMNS.split(', ')
+  .map((column) => `posts.${column}`)
+  .join(', ');
+
+export interface PostListingStatements {
+  list: { sql: string; values: (string | number | null)[] };
+  count: { sql: string; values: (string | null)[] };
+}
+
+// The page and count statements of a listing. One scope is one indexed
+// selection over posts. Several (GET /feed?source=all) are a UNION of one
+// selection per scope rather than an OR across them, so each branch keeps its
+// own index: the subscriptions by community, the follows by author. Each
+// branch is cut to the first offset + limit rows in the listing's order, which
+// always contains the page, and UNION (distinct) over (id, sort key) keeps a
+// post selected by both branches once; the page then joins posts by primary
+// key. Pins never float here: the feed has none.
+export function postListingStatements(
+  scopes: PostListScope[],
+  sort: PostListSort,
+  time: PostTopWindow | undefined,
+  viewerId: string | undefined,
+  limit: number,
+  offset: number,
+): PostListingStatements {
+  if (scopes.length === 1) {
+    const [scope] = scopes;
+    const { where, values } = postListingWhere(scope, sort, time, viewerId);
+    return {
+      list: {
+        sql: `SELECT ${POST_COLUMNS} FROM posts${where} ${postListingOrder(scope, sort)} LIMIT ? OFFSET ?`,
+        values: [...values, limit, offset],
+      },
+      count: { sql: `SELECT COUNT(*) AS total FROM posts${where}`, values },
+    };
+  }
+  const key = POST_SORT_KEY[sort];
+  const branches = scopes.map((scope) => ({
+    scope,
+    ...postListingWhere(scope, sort, time, viewerId),
+  }));
+  const pageBranches = branches
+    .map(
+      ({ scope, where }) =>
+        `(SELECT posts.id, posts.${key} FROM posts${where} ${postListingOrder(scope, sort)} LIMIT ?)`,
+    )
+    .join(' UNION ');
+  const countBranches = branches
+    .map(({ where }) => `SELECT posts.id FROM posts${where}`)
+    .join(' UNION ');
+  return {
+    list: {
+      sql: `SELECT ${QUALIFIED_POST_COLUMNS} FROM (${pageBranches}) feed INNER JOIN posts ON posts.id = feed.id ORDER BY feed.${key} DESC, feed.id DESC LIMIT ? OFFSET ?`,
+      values: [
+        ...branches.flatMap(({ values }) => [...values, offset + limit]),
+        limit,
+        offset,
+      ],
+    },
+    count: {
+      sql: `SELECT COUNT(*) AS total FROM (${countBranches}) feed`,
+      values: branches.flatMap(({ values }) => values),
+    },
+  };
+}
+
+// The scopes of each GET /feed source.
+export function feedScopes(
+  source: FeedSource,
+  userId: string,
+): PostListScope[] {
+  return {
+    subscriptions: [{ subscriber_id: userId }],
+    following: [{ follower_id: userId }],
+    all: [{ subscriber_id: userId }, { follower_id: userId }],
+  }[source];
 }
 
 @Injectable()
@@ -414,13 +540,18 @@ export class PostsService {
   // GET /communities/:name/posts answers them 403 instead.
   findAll(query: ListPostsDto, viewerId?: string): Promise<PostListDto> {
     return query.community_id
-      ? this.list({ community_id: query.community_id }, query, viewerId)
-      : this.list({}, query, viewerId);
+      ? this.list([{ community_id: query.community_id }], query, viewerId)
+      : this.list([{}], query, viewerId);
   }
 
-  // GET /feed: posts of the caller's subscribed communities.
+  // GET /feed: posts of the caller's subscribed communities (the default),
+  // of the accounts the caller follows, or both.
   findFeed(query: ListFeedDto, userId: string): Promise<PostListDto> {
-    return this.list({ subscriber_id: userId }, query, userId);
+    return this.list(
+      feedScopes(query.source ?? 'subscriptions', userId),
+      query,
+      userId,
+    );
   }
 
   // The one post listing path: GET /posts, its community_id filter,
@@ -430,7 +561,7 @@ export class PostsService {
   // persisted columns (posts.hot_rank, score, rising_rank, created_at), so
   // the database sorts, never the application.
   private async list(
-    scope: PostListScope,
+    scopes: PostListScope[],
     query: PostListingQueryDto,
     viewerId?: string,
   ): Promise<PostListDto> {
@@ -439,14 +570,21 @@ export class PostsService {
     const offset = (page - 1) * limit;
     const sort = query.sort ?? 'new';
     const time = sort === 'top' ? (query.time ?? 'all') : undefined;
-    const { where, values } = postListingWhere(scope, sort, time, viewerId);
+    const statements = postListingStatements(
+      scopes,
+      sort,
+      time,
+      viewerId,
+      limit,
+      offset,
+    );
     const [posts] = await this.pool.execute<PostRow[]>(
-      `SELECT ${POST_COLUMNS} FROM posts${where} ${postListingOrder(scope, sort)} LIMIT ? OFFSET ?`,
-      [...values, limit, offset],
+      statements.list.sql,
+      statements.list.values,
     );
     const [countRows] = await this.pool.execute<
       (RowDataPacket & { total: number })[]
-    >(`SELECT COUNT(*) AS total FROM posts${where}`, values);
+    >(statements.count.sql, statements.count.values);
 
     return {
       items: await toPostDtos(this.pool, posts, viewerId),
