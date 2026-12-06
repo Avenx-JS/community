@@ -2773,11 +2773,126 @@ limit; requests exceeding it receive HTTP `413`.
 
 Post and comment creation also has a server-enforced per-account cooldown, so
 switching a client-supplied user ID cannot evade it. The unauthenticated
-`GET /health` liveness endpoint is exempt from API rate limits and performs no
-database work; protect it from excessive traffic at the network/load-balancer
-layer. No other routes bypass the API limiter. Expired rows in
+[health checks](#health-checks), `GET /health` and `GET /health/ready`, are
+exempt from API rate limits: `GET /health` performs no dependency work, and
+`GET /health/ready` runs at most one round of checks per cache window. Protect
+them from excessive traffic at the network/load-balancer layer. No other
+routes bypass the API limiter. Expired rows in
 `auth_rate_limits` should be periodically purged by database maintenance after
 their longest configured window has elapsed.
+
+## Health checks
+
+Two unauthenticated routes, following the usual liveness/readiness split. Both
+are exempt from API rate limiting.
+
+| Route | Question | Touches dependencies | Status codes |
+| --- | --- | --- | --- |
+| `GET /health` | Is the process running? (liveness) | Never | Always `200 { "status": "ok" }` |
+| `GET /health/ready` | Can this instance serve requests? (readiness) | MySQL, Redis, BullMQ | `200` ready, `503` not ready |
+
+Point restarts (a Kubernetes `livenessProbe`, a Docker Swarm health check) at
+`GET /health`, and routing and start order (load balancer health checks, a
+Kubernetes `readinessProbe`, Compose `depends_on: condition: service_healthy`)
+at `GET /health/ready`. Do not restart on readiness: a slow database would then
+get healthy processes killed, which does not fix the database.
+
+### Readiness
+
+The checks run in parallel, each bounded by `HEALTH_CHECK_TIMEOUT_MS`
+(1000 ms by default), so a hanging dependency answers `down` after the timeout
+instead of blocking the endpoint. The result is reused for
+`HEALTH_CHECK_CACHE_MS` (1000 ms by default), and concurrent requests share
+one round, so frequent polling costs at most one `SELECT 1` per window and
+instance. The response carries `Cache-Control: no-store`.
+
+| Check | How | Required |
+| --- | --- | --- |
+| `mysql` | `SELECT 1` on the connection pool | Yes |
+| `redis` | `PING` on the shared client | No, unless `HEALTH_REDIS_REQUIRED=true` |
+| `queues` | One read (`HGET` of the queue meta) on the email and the data export BullMQ connections | No |
+
+When Redis is not configured (`REDIS_ENABLED` unset or `false` and no
+`REDIS_HOST`), `redis` and `queues` are `skipped`: the API runs on its
+in-memory fallbacks by design, which is not a failure. When Redis is configured
+but its client could not connect at startup, the process runs on the fallbacks
+until it is restarted; `redis` is then `down` with `latency_ms: null`.
+
+```json
+{
+  "status": "degraded",
+  "checks": {
+    "mysql": { "status": "ok", "latency_ms": 2 },
+    "redis": { "status": "down", "latency_ms": 1000 },
+    "queues": { "status": "down" }
+  }
+}
+```
+
+| `status` | When | HTTP |
+| --- | --- | --- |
+| `ok` | Every check is `ok` or `skipped` | `200` |
+| `degraded` | An optional check is `down`; the API serves requests on its fallbacks | `200` |
+| `down` | A required check is `down`, or the instance is shutting down | `503` |
+
+**Why Redis is optional by default.** Every Redis consumer falls back at
+runtime: rate limits and the cache to process memory, pub/sub to the local bus,
+email to direct delivery, and data exports to in-process jobs. An instance
+whose Redis is down still answers every route correctly, with per-instance
+rate limits and caches. Redis is shared by all instances, so making it required
+would take every instance out of rotation at once and turn a degraded service
+into a full outage. Deployments that prefer to fail instead set
+`HEALTH_REDIS_REQUIRED=true` (`true` or `false`; any other value fails
+startup). The queues stay optional either way, since email and exports have
+their own fallbacks.
+
+**Migrations are not checked here.** `npm run migrate` is a deploy step, run
+before the new version starts; a pending migration should fail the deploy,
+not flap readiness on every poll. A readiness check would also have to read
+the migrations directory on every round.
+
+**No internals in the body.** The response holds statuses and latencies only:
+no hostnames, connection strings or error messages. The failing check and its
+error are logged server-side (`HealthService`, level `warn`).
+
+**Exposure.** The route is public, like `GET /health`. If dependency latencies
+should not be visible from the internet, restrict it at the reverse proxy
+instead of adding authentication, which probes rarely support; see the
+commented `location` in `deploy/nginx/community.conf`.
+
+### Graceful shutdown
+
+On `SIGTERM`, readiness answers `503` immediately, and the API keeps serving
+for `HEALTH_SHUTDOWN_DELAY_MS` (5000 ms by default), long enough for a load
+balancer polling readiness to stop routing to it. Then the application closes:
+lifecycle hooks end the notification streams and close the queues and Redis,
+and the HTTP server stops after its open requests. `SIGINT` (Ctrl+C) closes
+without the delay. A second signal during shutdown ends the process at once.
+Keep the delay below the orchestrator's grace period (10 s for
+`docker compose stop`, 30 s for Kubernetes by default).
+
+### Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `HEALTH_CHECK_TIMEOUT_MS` | `1000` | Timeout per readiness check |
+| `HEALTH_CHECK_CACHE_MS` | `1000` | How long a readiness result is reused |
+| `HEALTH_REDIS_REQUIRED` | `false` | `true`: Redis `down` answers `503` instead of `degraded` |
+| `HEALTH_SHUTDOWN_DELAY_MS` | `5000` | Time between readiness turning `503` and closing on `SIGTERM` |
+
+The three millisecond values accept integers from 1 to 86400; anything else
+fails startup.
+
+The API is not part of `docker-compose.yml` yet (it runs on the host). Once it
+is, give its service a health check on readiness:
+
+```yaml
+healthcheck:
+  test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
+  interval: 10s
+  timeout: 3s
+  retries: 3
+```
 
 ## Search
 

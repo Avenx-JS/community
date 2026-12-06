@@ -14,6 +14,13 @@ interface RateLimitedRequest extends Request {
   user?: { id: string };
 }
 
+// Liveness and readiness probes: polled by load balancers and orchestrators,
+// and cheap (readiness results are cached), so they are never rate limited.
+export const RATE_LIMIT_EXEMPT_PATHS: ReadonlySet<string> = new Set([
+  '/health',
+  '/health/ready',
+]);
+
 @Injectable()
 export class ApiRateLimitInterceptor implements NestInterceptor {
   constructor(private readonly rateLimitService: AuthRateLimitService) {}
@@ -28,7 +35,7 @@ export class ApiRateLimitInterceptor implements NestInterceptor {
     const method = request.method.toUpperCase();
     const path = request.path;
 
-    if (method === 'GET' && path === '/health') {
+    if (method === 'GET' && RATE_LIMIT_EXEMPT_PATHS.has(path)) {
       return next.handle();
     }
 

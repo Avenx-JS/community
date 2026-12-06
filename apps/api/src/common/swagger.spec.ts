@@ -259,6 +259,35 @@ describe('OpenAPI document', () => {
     expect(declared).toHaveLength(used.size);
   });
 
+  it('documents readiness with the same body for 200 and 503', () => {
+    const ready = document.paths['/health/ready'].get!;
+    const body = {
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/ReadinessResponse' },
+        },
+      },
+    };
+
+    expect(ready.tags).toEqual(['health']);
+    expect(ready.security).toBeUndefined();
+    expect(ready.responses['200']).toMatchObject(body);
+    expect(ready.responses['503']).toMatchObject(body);
+    expect(property(document, 'ReadinessResponse', 'status').enum).toEqual([
+      'ok',
+      'degraded',
+      'down',
+    ]);
+    expect(property(document, 'TimedCheckResponse', 'status').enum).toEqual([
+      'ok',
+      'down',
+      'skipped',
+    ]);
+    expect(
+      property(document, 'TimedCheckResponse', 'latency_ms'),
+    ).toMatchObject({ type: 'integer', nullable: true });
+  });
+
   it('publishes route parameter patterns and the shared error responses', () => {
     const community = document.paths['/communities/{name}'].get!;
     expect(community.parameters).toContainEqual(
