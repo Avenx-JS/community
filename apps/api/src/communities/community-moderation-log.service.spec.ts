@@ -369,6 +369,52 @@ describe('CommunityModerationLogService', () => {
         },
         { username: 'sam_42' },
       ],
+      [
+        {
+          ...base,
+          action: 'user_note_added',
+          targetType: 'user',
+          targetId: 'user-2',
+          metadata: { username: 'sam_42', note_id: 'note-1', label: 'warning' },
+        },
+        { username: 'sam_42', note_id: 'note-1', label: 'warning' },
+      ],
+      [
+        {
+          ...base,
+          action: 'user_note_deleted',
+          targetType: 'user',
+          targetId: 'user-2',
+          metadata: { username: 'sam_42', note_id: 'note-1' },
+        },
+        { username: 'sam_42', note_id: 'note-1' },
+      ],
+      ...(
+        [
+          'removal_reason_created',
+          'removal_reason_updated',
+          'removal_reason_deleted',
+        ] as const
+      ).map((action): [CommunityModerationEntry, Record<string, string>] => [
+        {
+          ...base,
+          action,
+          targetType: 'removal_reason',
+          targetId: 'rr-1',
+          metadata: { removal_reason_title: 'Spam' },
+        },
+        { removal_reason_title: 'Spam' },
+      ]),
+      [
+        {
+          ...base,
+          action: 'removal_reasons_reordered',
+          targetType: 'community',
+          targetId: 'comm-1',
+          metadata: { count: 3 },
+        },
+        { count: 3 },
+      ],
     ];
 
     it('covers every declared action', () => {

@@ -29,6 +29,7 @@ import {
 } from '../common/community-visibility';
 import { readPositiveInteger } from '../common/read-positive-integer';
 import { CommunityModerationLogService } from '../communities/community-moderation-log.service';
+import { CommunityRemovalReasonsService } from '../communities/community-removal-reasons.service';
 import { CommunityRuleAcceptanceService } from '../communities/community-rule-acceptance.service';
 import { MentionService } from '../notifications/mention.service';
 import { mentionText } from '../notifications/mentions';
@@ -483,6 +484,7 @@ export class PostsService {
 
   private readonly bans: CommunityBanPolicyService;
   private readonly mentions: MentionService;
+  private readonly removalReasons: CommunityRemovalReasonsService;
 
   constructor(
     @Inject(MYSQL_POOL) private readonly pool: Pool,
@@ -494,9 +496,12 @@ export class PostsService {
     // the periodic sweep frees released files then.
     @Optional() private readonly mediaCleanup?: MediaCleanupService,
     @Optional() mentions?: MentionService,
+    @Optional() removalReasons?: CommunityRemovalReasonsService,
   ) {
     this.bans = bans ?? new CommunityBanPolicyService(pool);
     this.mentions = mentions ?? new MentionService(pool, notifications);
+    this.removalReasons =
+      removalReasons ?? new CommunityRemovalReasonsService(pool, moderationLog);
   }
 
   // The upload a media post attaches: the author's own, for a post, not
@@ -775,12 +780,33 @@ export class PostsService {
       throw new ConflictException('This post is already removed');
     }
     const reason = input.reason ?? null;
-    await connection.execute<ResultSetHeader>(
-      'UPDATE posts SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ? WHERE id = ? AND removed_at IS NULL',
-      [actorId, reason, id],
-    );
+    const removalReasonId = input.removal_reason_id ?? null;
+    const template =
+      removalReasonId !== null
+        ? await this.removalReasons.findActiveForCommunity(
+            connection,
+            post.community_id,
+            removalReasonId,
+          )
+        : null;
+    const publicTitle = template?.title;
+    const publicMessage = input.message_to_author ?? template?.message;
+
+    if (removalReasonId !== null) {
+      await connection.execute<ResultSetHeader>(
+        'UPDATE posts SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ?, removal_reason_id = ? WHERE id = ? AND removed_at IS NULL',
+        [actorId, reason, removalReasonId, id],
+      );
+    } else {
+      await connection.execute<ResultSetHeader>(
+        'UPDATE posts SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ? WHERE id = ? AND removed_at IS NULL',
+        [actorId, reason, id],
+      );
+    }
     // Always true under this route's authorisation; kept so the rule
     // "an author's own act notifies nobody" is expressed in one place.
+    // Internal `reason` is never sent; only public template title/message
+    // and/or `message_to_author` are included when provided.
     if (post.author_id !== actorId) {
       await this.notifications.record(connection, {
         recipientId: post.author_id,
@@ -789,16 +815,35 @@ export class PostsService {
         subjectType: 'post',
         subjectId: post.id,
         communityId: post.community_id,
-        metadata: { post_title: post.title },
+        metadata: {
+          post_title: post.title,
+          ...(publicTitle === undefined
+            ? {}
+            : { removal_reason_title: publicTitle }),
+          ...(publicMessage === undefined
+            ? {}
+            : { removal_reason_message: publicMessage }),
+        },
       });
     }
+    const logMetadata = {
+      ...(reason === null ? {} : { reason }),
+      ...(template === null
+        ? {}
+        : {
+            removal_reason_id: template.id,
+            removal_reason_title: template.title,
+          }),
+    };
     await this.moderationLog.record(connection, {
       actorId,
       communityId: post.community_id,
       action: 'post_removed',
       targetType: 'post',
       targetId: id,
-      ...(reason === null ? {} : { metadata: { reason } }),
+      ...(Object.keys(logMetadata).length === 0
+        ? {}
+        : { metadata: logMetadata }),
     });
     await closeCommunityReports(connection, this.moderationLog, {
       status: 'removed',
@@ -823,7 +868,7 @@ export class PostsService {
         throw new ForbiddenException(ADMIN_REMOVAL_LOCKED);
       }
       await connection.execute<ResultSetHeader>(
-        'UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL WHERE id = ? AND removed_at IS NOT NULL',
+        'UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, removal_reason_id = NULL WHERE id = ? AND removed_at IS NOT NULL',
         [id],
       );
       await this.moderationLog.record(connection, {

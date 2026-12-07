@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type {
   Pool,
@@ -26,6 +27,7 @@ import {
   type RemovalStateRow,
 } from '../common/removed-content';
 import { CommunityModerationLogService } from '../communities/community-moderation-log.service';
+import { CommunityRemovalReasonsService } from '../communities/community-removal-reasons.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CommentsService, type CommentReplyDto } from './comments.service';
 
@@ -54,12 +56,18 @@ export type RemovedCommentDto = CommentReplyDto & RemovalStateDto;
 // log entry per route, with the reason on removal, in the same transaction.
 @Injectable()
 export class CommentRemovalService {
+  private readonly removalReasons: CommunityRemovalReasonsService;
+
   constructor(
     @Inject(MYSQL_POOL) private readonly pool: Pool,
     private readonly comments: CommentsService,
     private readonly notifications: NotificationsService,
     private readonly moderationLog: CommunityModerationLogService,
-  ) {}
+    @Optional() removalReasons?: CommunityRemovalReasonsService,
+  ) {
+    this.removalReasons =
+      removalReasons ?? new CommunityRemovalReasonsService(pool, moderationLog);
+  }
 
   async remove(
     id: string,
@@ -85,12 +93,33 @@ export class CommentRemovalService {
       throw new ConflictException('This comment is already removed');
     }
     const reason = input.reason ?? null;
-    await connection.execute<ResultSetHeader>(
-      'UPDATE comments SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ? WHERE id = ? AND removed_at IS NULL',
-      [actorId, reason, id],
-    );
+    const removalReasonId = input.removal_reason_id ?? null;
+    const template =
+      removalReasonId !== null
+        ? await this.removalReasons.findActiveForCommunity(
+            connection,
+            comment.community_id,
+            removalReasonId,
+          )
+        : null;
+    const publicTitle = template?.title;
+    const publicMessage = input.message_to_author ?? template?.message;
+
+    if (removalReasonId !== null) {
+      await connection.execute<ResultSetHeader>(
+        'UPDATE comments SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ?, removal_reason_id = ? WHERE id = ? AND removed_at IS NULL',
+        [actorId, reason, removalReasonId, id],
+      );
+    } else {
+      await connection.execute<ResultSetHeader>(
+        'UPDATE comments SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ? WHERE id = ? AND removed_at IS NULL',
+        [actorId, reason, id],
+      );
+    }
     // Always true under this route's authorisation; kept so the rule
     // "an author's own act notifies nobody" is expressed in one place.
+    // Internal `reason` is never sent; only public template title/message
+    // and/or `message_to_author` are included when provided.
     if (comment.author_id !== actorId) {
       await this.notifications.record(connection, {
         recipientId: comment.author_id,
@@ -99,16 +128,35 @@ export class CommentRemovalService {
         subjectType: 'comment',
         subjectId: comment.id,
         communityId: comment.community_id,
-        metadata: { excerpt: comment.content },
+        metadata: {
+          excerpt: comment.content,
+          ...(publicTitle === undefined
+            ? {}
+            : { removal_reason_title: publicTitle }),
+          ...(publicMessage === undefined
+            ? {}
+            : { removal_reason_message: publicMessage }),
+        },
       });
     }
+    const logMetadata = {
+      ...(reason === null ? {} : { reason }),
+      ...(template === null
+        ? {}
+        : {
+            removal_reason_id: template.id,
+            removal_reason_title: template.title,
+          }),
+    };
     await this.moderationLog.record(connection, {
       actorId,
       communityId: comment.community_id,
       action: 'comment_removed',
       targetType: 'comment',
       targetId: id,
-      ...(reason === null ? {} : { metadata: { reason } }),
+      ...(Object.keys(logMetadata).length === 0
+        ? {}
+        : { metadata: logMetadata }),
     });
     await closeCommunityReports(connection, this.moderationLog, {
       status: 'removed',
@@ -147,7 +195,7 @@ export class CommentRemovalService {
         );
       }
       await connection.execute<ResultSetHeader>(
-        'UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL WHERE id = ? AND removed_at IS NOT NULL',
+        'UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, removal_reason_id = NULL WHERE id = ? AND removed_at IS NOT NULL',
         [id],
       );
       await this.moderationLog.record(connection, {

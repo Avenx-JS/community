@@ -9,10 +9,14 @@ import { CommunityBanPolicyService } from './community-ban-policy.service';
 import { CommunityBansService } from './community-bans.service';
 import { CommunityModerationLogController } from './community-moderation-log.controller';
 import { CommunityModerationLogService } from './community-moderation-log.service';
+import { CommunityRemovalReasonsController } from './community-removal-reasons.controller';
+import { CommunityRemovalReasonsService } from './community-removal-reasons.service';
 import { CommunityRuleAcceptanceService } from './community-rule-acceptance.service';
 import { CommunityRulesController } from './community-rules.controller';
 import { CommunityRulesService } from './community-rules.service';
 import { CommunityStatsService } from './community-stats.service';
+import { CommunityUserNotesController } from './community-user-notes.controller';
+import { CommunityUserNotesService } from './community-user-notes.service';
 import { NotificationPreferencesService } from './notification-preferences.service';
 import { SubscriptionsController } from './subscriptions.controller';
 import { CommunityDiscoveryService } from './community-discovery.service';
@@ -38,17 +42,21 @@ import { NameAvailabilityService } from '../common/name-availability.service';
     CommunityJoinRequestsService,
     CommunityModeratorInvitesService,
     CommunityModerationLogService,
+    CommunityRemovalReasonsService,
     CommunityRuleAcceptanceService,
     CommunityRulesService,
     CommunityStatsService,
+    CommunityUserNotesService,
     NotificationPreferencesService,
   ],
   controllers: [
     CommunitiesController,
     CommunityBansController,
     CommunityModerationLogController,
+    CommunityRemovalReasonsController,
     CommunityRulesController,
     CommunitySettingsController,
+    CommunityUserNotesController,
     OwnModeratorInvitesController,
     PostFlairController,
     SubscriptionsController,
@@ -57,7 +65,9 @@ import { NameAvailabilityService } from '../common/name-availability.service';
     CommunitiesService,
     CommunityBanPolicyService,
     CommunityModerationLogService,
+    CommunityRemovalReasonsService,
     CommunityRuleAcceptanceService,
+    CommunityUserNotesService,
   ],
 })
 export class CommunitiesModule {}

@@ -8,6 +8,7 @@ import {
 import {
   appendedBy,
   COMMUNITY_MODERATION_ACTION_ADDITIONS,
+  COMMUNITY_MODERATION_TARGET_ADDITIONS,
   enumThrough,
 } from './enum-history';
 
@@ -43,10 +44,15 @@ const ACTIONS_THROUGH_023 = ACTIONS_THROUGH_036.filter(
   (action) => !ACTIONS_036.includes(action),
 );
 const ADDED_TARGETS = ['community'];
+const TARGETS_THROUGH_023 = enumThrough(
+  COMMUNITY_MODERATION_TARGETS,
+  COMMUNITY_MODERATION_TARGET_ADDITIONS,
+  '023',
+);
 const ORIGINAL_ACTIONS = ACTIONS_THROUGH_023.filter(
   (action) => !ADDED_ACTIONS.includes(action),
 );
-const ORIGINAL_TARGETS = COMMUNITY_MODERATION_TARGETS.filter(
+const ORIGINAL_TARGETS = TARGETS_THROUGH_023.filter(
   (target) => !ADDED_TARGETS.includes(target),
 );
 
@@ -119,7 +125,7 @@ describe('migration 023 (community moderation community actions)', () => {
     expect(sql).toBe(
       'ALTER TABLE community_moderation_actions ' +
         `MODIFY COLUMN action ENUM( ${enumList(ACTIONS_THROUGH_023)} ) NOT NULL, ` +
-        `MODIFY COLUMN target_type ENUM(${enumList(COMMUNITY_MODERATION_TARGETS)}) NOT NULL;`,
+        `MODIFY COLUMN target_type ENUM(${enumList(TARGETS_THROUGH_023)}) NOT NULL;`,
     );
   });
 

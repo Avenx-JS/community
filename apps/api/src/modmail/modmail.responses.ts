@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ModNotesSummaryResponse } from '../communities/communities.responses';
 import {
   MODMAIL_STATUSES,
   type ModmailMessageDto,
@@ -73,6 +74,13 @@ export class ModmailThreadDetailResponse
 {
   @ApiProperty({ type: [ModmailMessageResponse], description: 'Oldest first.' })
   messages!: ModmailMessageResponse[];
+
+  @ApiPropertyOptional({
+    type: ModNotesSummaryResponse,
+    description:
+      'Moderator-only summary of user notes in this community. Omitted on /users/me/modmail.',
+  })
+  mod_notes?: ModNotesSummaryResponse;
 }
 
 export class ModmailThreadListResponse implements ModmailThreadListDto {

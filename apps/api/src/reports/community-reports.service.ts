@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { MYSQL_POOL } from '../auth/auth.service';
@@ -15,6 +16,10 @@ import {
 import { visibleCommunityColumnsSql } from '../common/community-visibility';
 import type { RemoveContentDto } from '../common/remove-content.dto';
 import { CommunityModerationLogService } from '../communities/community-moderation-log.service';
+import {
+  CommunityUserNotesService,
+  type ModNotesSummaryDto,
+} from '../communities/community-user-notes.service';
 import { PostsService } from '../posts/posts.service';
 import {
   closeCommunityReports,
@@ -73,6 +78,7 @@ export interface ModQueueEntryDto {
   last_reported_at: string;
   // The newest ENTRY_REPORTS_SHOWN open reports.
   reports: CommunityReportItemDto[];
+  mod_notes?: ModNotesSummaryDto;
 }
 
 export interface CommunityReportDto extends CommunityReportItemDto {
@@ -91,6 +97,7 @@ export interface CommunityReportDto extends CommunityReportItemDto {
 export interface CommunityReportDetailDto extends CommunityReportDto {
   community_reviewed_by_username: string | null;
   other_open_reports: CommunityReportItemDto[];
+  mod_notes?: ModNotesSummaryDto;
 }
 
 export interface Page<T> {
@@ -126,6 +133,7 @@ interface ContentRow extends RowDataPacket {
   post_id: string | null;
   title: string | null;
   excerpt: string | null;
+  author_id?: string | null;
   author_username: string | null;
   author_deleted_at: Date | string | null;
   created_at: Date | string;
@@ -186,6 +194,7 @@ export class CommunityReportsService {
     private readonly moderationLog: CommunityModerationLogService,
     private readonly posts: PostsService,
     private readonly commentRemovals: CommentRemovalService,
+    @Optional() private readonly userNotes?: CommunityUserNotesService,
   ) {}
 
   // GET /communities/:name/modqueue.
@@ -214,21 +223,35 @@ export class CommunityReportsService {
     const [reports, reasons, contents] = await Promise.all([
       this.openReportsOf(communityId, targets),
       this.reasonsOf(communityId, targets),
-      this.contentOf(targets),
+      this.contentWithAuthorsOf(targets),
     ]);
+    const noteSummaries = await this.summarizeTargetNotes(
+      this.pool,
+      communityId,
+      [...contents.values()].map((item) => item.authorId),
+    );
     return {
       items: entries.map((entry) => {
         const key = `${entry.target_type}:${entry.target_id}`;
+        const loaded = contents.get(key);
+        const modNotes =
+          noteSummaries && loaded?.authorId
+            ? (noteSummaries.get(loaded.authorId) ?? {
+                count: 0,
+                latest_label: null,
+              })
+            : undefined;
         return {
           target_type: entry.target_type,
           target_id: entry.target_id,
-          target: contents.get(key) ?? null,
+          target: loaded?.dto ?? null,
           report_count: Number(entry.report_count),
           reporter_count: Number(entry.reporter_count),
           reasons: reasons.get(key) ?? {},
           first_reported_at: iso(entry.first_reported_at),
           last_reported_at: iso(entry.last_reported_at),
           reports: reports.get(key) ?? [],
+          ...(modNotes === undefined ? {} : { mod_notes: modNotes }),
         };
       }),
       page,
@@ -468,11 +491,30 @@ export class CommunityReportsService {
       throw new NotFoundException('Report not found');
     }
     const [report] = await this.toReports(executor, communityId, [row]);
-    const others = await this.openReportsOf(
-      communityId,
-      [{ type: row.target_type, id: row.target_id }],
+    const [others, contents] = await Promise.all([
+      this.openReportsOf(
+        communityId,
+        [{ type: row.target_type, id: row.target_id }],
+        executor,
+      ),
+      this.userNotes
+        ? this.contentWithAuthorsOf(
+            [{ type: row.target_type, id: row.target_id }],
+            executor,
+          )
+        : Promise.resolve(undefined),
+    ]);
+    const authorId =
+      contents?.get(`${row.target_type}:${row.target_id}`)?.authorId ?? null;
+    const noteSummaries = await this.summarizeTargetNotes(
       executor,
+      communityId,
+      [authorId],
     );
+    const modNotes =
+      noteSummaries && authorId
+        ? (noteSummaries.get(authorId) ?? { count: 0, latest_label: null })
+        : undefined;
     return {
       ...report,
       community_reviewed_by_username:
@@ -480,6 +522,7 @@ export class CommunityReportsService {
       other_open_reports: (
         others.get(`${row.target_type}:${row.target_id}`) ?? []
       ).filter((other) => other.id !== row.id),
+      ...(modNotes === undefined ? {} : { mod_notes: modNotes }),
     };
   }
 
@@ -623,12 +666,46 @@ export class CommunityReportsService {
     return result;
   }
 
+  private async summarizeTargetNotes(
+    executor: Pick<Pool | PoolConnection, 'execute'>,
+    communityId: string,
+    authorIds: Array<string | null>,
+  ): Promise<Map<string, ModNotesSummaryDto> | undefined> {
+    if (!this.userNotes) {
+      return undefined;
+    }
+    const ids = authorIds.filter((id): id is string => typeof id === 'string');
+    if (ids.length === 0) {
+      return new Map();
+    }
+    return this.userNotes.summarizeForUsers(
+      executor as Pool | PoolConnection,
+      communityId,
+      ids,
+    );
+  }
+
   // The reported posts and comments of a page, one statement each.
   private async contentOf(
     targets: Array<{ type: CommunityReportTarget; id: string }>,
     executor: Pick<Pool | PoolConnection, 'execute'> = this.pool,
   ): Promise<Map<string, ReportedContentDto>> {
-    const result = new Map<string, ReportedContentDto>();
+    const loaded = await this.contentWithAuthorsOf(targets, executor);
+    return new Map(
+      [...loaded.entries()].map(([key, value]) => [key, value.dto]),
+    );
+  }
+
+  private async contentWithAuthorsOf(
+    targets: Array<{ type: CommunityReportTarget; id: string }>,
+    executor: Pick<Pool | PoolConnection, 'execute'> = this.pool,
+  ): Promise<
+    Map<string, { dto: ReportedContentDto; authorId: string | null }>
+  > {
+    const result = new Map<
+      string,
+      { dto: ReportedContentDto; authorId: string | null }
+    >();
     const ids = (type: CommunityReportTarget) =>
       targets.filter((target) => target.type === type).map(({ id }) => id);
     const placeholders = (count: number) =>
@@ -644,21 +721,24 @@ export class CommunityReportsService {
       );
       for (const row of rows) {
         result.set(`${type}:${row.id}`, {
-          type,
-          id: row.id,
-          post_id: row.post_id,
-          title: row.title,
-          excerpt: row.excerpt,
-          author_username: row.author_deleted_at ? null : row.author_username,
-          created_at: iso(row.created_at),
-          removed: row.removed_at !== null,
+          authorId: row.author_deleted_at ? null : (row.author_id ?? null),
+          dto: {
+            type,
+            id: row.id,
+            post_id: row.post_id,
+            title: row.title,
+            excerpt: row.excerpt,
+            author_username: row.author_deleted_at ? null : row.author_username,
+            created_at: iso(row.created_at),
+            removed: row.removed_at !== null,
+          },
         });
       }
     };
     await load(
       'post',
       `SELECT p.id, NULL AS post_id, p.title, LEFT(p.content, 300) AS excerpt,
-         u.username AS author_username, u.deleted_at AS author_deleted_at,
+         p.author_id, u.username AS author_username, u.deleted_at AS author_deleted_at,
          p.created_at, p.removed_at
        FROM posts p LEFT JOIN users u ON u.id = p.author_id
        WHERE p.id IN`,
@@ -666,7 +746,7 @@ export class CommunityReportsService {
     await load(
       'comment',
       `SELECT c.id, c.post_id, NULL AS title, LEFT(c.content, 300) AS excerpt,
-         u.username AS author_username, u.deleted_at AS author_deleted_at,
+         c.author_id, u.username AS author_username, u.deleted_at AS author_deleted_at,
          c.created_at, c.removed_at
        FROM comments c LEFT JOIN users u ON u.id = c.author_id
        WHERE c.id IN`,

@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -24,6 +25,10 @@ import {
   readCommunityRole,
   type CommunityRole,
 } from '../communities/community-access';
+import {
+  CommunityUserNotesService,
+  type ModNotesSummaryDto,
+} from '../communities/community-user-notes.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 export const MODMAIL_STATUSES = ['open', 'archived'] as const;
@@ -56,6 +61,8 @@ export interface ModmailThreadDto {
 
 export interface ModmailThreadDetailDto extends ModmailThreadDto {
   messages: ModmailMessageDto[];
+  // Moderator-only summary of notes on the thread's user; omitted for the user's own view.
+  mod_notes?: ModNotesSummaryDto;
 }
 
 export interface ModmailThreadListDto {
@@ -185,6 +192,7 @@ export class ModmailService {
   constructor(
     @Inject(MYSQL_POOL) private readonly pool: Pool,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly userNotes?: CommunityUserNotesService,
   ) {}
 
   // POST /communities/:name/modmail without a username: the caller writes to
@@ -543,8 +551,21 @@ export class ModmailService {
       [thread.id],
     );
     const team = `moderators of c/${thread.community_name}`;
+    let modNotes: ModNotesSummaryDto | undefined;
+    if (viewer === 'moderators' && this.userNotes) {
+      const summaries = await this.userNotes.summarizeForUsers(
+        executor,
+        thread.community_id,
+        [thread.user_id],
+      );
+      modNotes = summaries.get(thread.user_id) ?? {
+        count: 0,
+        latest_label: null,
+      };
+    }
     return {
       ...toThread(thread),
+      ...(modNotes === undefined ? {} : { mod_notes: modNotes }),
       messages: messages.map((message) => {
         const isModerator =
           message.is_moderator === true || Number(message.is_moderator) === 1;

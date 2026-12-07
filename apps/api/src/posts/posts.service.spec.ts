@@ -2328,7 +2328,7 @@ describe('PostsService moderative removal', () => {
       const result = await service.restore('post-1', 'creator-1');
       expect(writes()).toEqual([
         {
-          sql: 'UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL WHERE id = ? AND removed_at IS NOT NULL',
+          sql: 'UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, removal_reason_id = NULL WHERE id = ? AND removed_at IS NOT NULL',
           values: ['post-1'],
         },
       ]);
