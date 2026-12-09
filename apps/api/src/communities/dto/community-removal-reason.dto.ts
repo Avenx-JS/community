@@ -11,7 +11,10 @@ import {
   Validate,
   ValidateIf,
 } from 'class-validator';
-import { PlainTextConstraint } from '../../common/safe-text.constraint';
+import {
+  PlainTextConstraint,
+  SafeIdentifierConstraint,
+} from '../../common/safe-text.constraint';
 
 export const MAX_REMOVAL_REASONS_PER_COMMUNITY = 50;
 
@@ -27,7 +30,7 @@ export class CreateCommunityRemovalReasonDto {
   @Transform(trim)
   @IsString()
   @Length(1, 100)
-  @Validate(PlainTextConstraint)
+  @Validate(SafeIdentifierConstraint)
   title!: string;
 
   @ApiProperty({
@@ -73,7 +76,7 @@ export class UpdateCommunityRemovalReasonDto {
   @Transform(trim)
   @IsString()
   @Length(1, 100)
-  @Validate(PlainTextConstraint)
+  @Validate(SafeIdentifierConstraint)
   title?: string;
 
   @ApiPropertyOptional({
@@ -121,5 +124,6 @@ export class ReorderCommunityRemovalReasonsDto {
   @ArrayMinSize(1)
   @IsString({ each: true })
   @Length(1, 36, { each: true })
+  @Validate(SafeIdentifierConstraint, { each: true })
   ids!: string[];
 }

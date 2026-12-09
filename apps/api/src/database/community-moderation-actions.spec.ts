@@ -197,6 +197,7 @@ describe('migrations from 042 on, on the moderation log', () => {
     ['042', '042_add_community_ownership_transfer.sql'],
     ['043', '043_add_moderator_step_down.sql'],
     ['044', '044_add_admin_community_ownership.sql'],
+    ['049', '049_create_community_user_notes.sql'],
   ] as const;
 
   it.each(MIGRATIONS)(
@@ -222,6 +223,36 @@ describe('migrations from 042 on, on the moderation log', () => {
       );
     },
   );
+
+  it('migration 050 appends its actions and target_type to both enums, last', () => {
+    const actionsThrough050 = enumThrough(
+      COMMUNITY_MODERATION_ACTIONS,
+      COMMUNITY_MODERATION_ACTION_ADDITIONS,
+      '050',
+    );
+    const targetsThrough050 = enumThrough(
+      COMMUNITY_MODERATION_TARGETS,
+      COMMUNITY_MODERATION_TARGET_ADDITIONS,
+      '050',
+    );
+    expect(actionsThrough050.slice(-4)).toEqual(
+      appendedBy(COMMUNITY_MODERATION_ACTION_ADDITIONS, '050'),
+    );
+    expect(targetsThrough050.slice(-1)).toEqual(
+      appendedBy(COMMUNITY_MODERATION_TARGET_ADDITIONS, '050'),
+    );
+    const sql050 = normalise(
+      read('../../../../data/migrations/050_create_community_removal_reasons.sql').replace(
+        /^--.*$/gm,
+        '',
+      ),
+    );
+    expect(sql050).toContain(
+      'ALTER TABLE community_moderation_actions ' +
+        `MODIFY COLUMN action ENUM( ${enumList(actionsThrough050)} ) NOT NULL, ` +
+        `MODIFY COLUMN target_type ENUM( ${enumList(targetsThrough050)} ) NOT NULL;`,
+    );
+  });
 
   it('accounts for every member in the history', () => {
     expect(

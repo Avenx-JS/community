@@ -11,7 +11,10 @@ import {
   Validate,
   ValidateIf,
 } from 'class-validator';
-import { PlainTextConstraint } from '../../common/safe-text.constraint';
+import {
+  PlainTextConstraint,
+  SafeIdentifierConstraint,
+} from '../../common/safe-text.constraint';
 
 export const USER_NOTE_LABELS = [
   'note',
@@ -45,7 +48,7 @@ export class CreateCommunityUserNoteDto {
     default: 'note',
     description: 'Categorisation label for the note.',
   })
-  @IsOptional()
+  @ValidateIf((input: CreateCommunityUserNoteDto) => input.label !== undefined)
   @IsIn(USER_NOTE_LABELS)
   label: UserNoteLabel = 'note';
 
@@ -74,6 +77,7 @@ export class CreateCommunityUserNoteDto {
   @Transform(trim)
   @IsString()
   @Length(1, 36)
+  @Validate(SafeIdentifierConstraint)
   context_id?: string;
 }
 

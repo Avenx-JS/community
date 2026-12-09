@@ -490,22 +490,17 @@ export class CommunityReportsService {
     if (!row) {
       throw new NotFoundException('Report not found');
     }
-    const [report] = await this.toReports(executor, communityId, [row]);
-    const [others, contents] = await Promise.all([
-      this.openReportsOf(
-        communityId,
-        [{ type: row.target_type, id: row.target_id }],
-        executor,
-      ),
-      this.userNotes
-        ? this.contentWithAuthorsOf(
-            [{ type: row.target_type, id: row.target_id }],
-            executor,
-          )
-        : Promise.resolve(undefined),
-    ]);
+    const {
+      reports: [report],
+      contents,
+    } = await this.toReportsWithAuthors(executor, communityId, [row]);
+    const others = await this.openReportsOf(
+      communityId,
+      [{ type: row.target_type, id: row.target_id }],
+      executor,
+    );
     const authorId =
-      contents?.get(`${row.target_type}:${row.target_id}`)?.authorId ?? null;
+      contents.get(`${row.target_type}:${row.target_id}`)?.authorId ?? null;
     const noteSummaries = await this.summarizeTargetNotes(
       executor,
       communityId,
@@ -531,6 +526,22 @@ export class CommunityReportsService {
     communityId: string,
     rows: ReportRow[],
   ): Promise<CommunityReportDto[]> {
+    const { reports } = await this.toReportsWithAuthors(
+      executor,
+      communityId,
+      rows,
+    );
+    return reports;
+  }
+
+  private async toReportsWithAuthors(
+    executor: Pick<Pool | PoolConnection, 'execute'>,
+    communityId: string,
+    rows: ReportRow[],
+  ): Promise<{
+    reports: CommunityReportDto[];
+    contents: Map<string, { dto: ReportedContentDto; authorId: string | null }>;
+  }> {
     const targets = [
       ...new Map(
         rows.map((row) => [
@@ -540,25 +551,28 @@ export class CommunityReportsService {
       ).values(),
     ];
     const [contents, counts] = await Promise.all([
-      this.contentOf(targets, executor),
+      this.contentWithAuthorsOf(targets, executor),
       this.openCountsOf(communityId, targets, executor),
     ]);
-    return rows.map((row) => {
-      const key = `${row.target_type}:${row.target_id}`;
-      return {
-        id: row.id,
-        reason: row.reason,
-        description: row.description,
-        created_at: iso(row.created_at),
-        target_type: row.target_type,
-        target_id: row.target_id,
-        target: contents.get(key) ?? null,
-        community_status: row.community_status,
-        community_reviewed_at: isoOrNull(row.community_reviewed_at),
-        open_reports_on_target: counts.get(key)?.reports ?? 0,
-        open_reporters_on_target: counts.get(key)?.reporters ?? 0,
-      };
-    });
+    return {
+      contents,
+      reports: rows.map((row) => {
+        const key = `${row.target_type}:${row.target_id}`;
+        return {
+          id: row.id,
+          reason: row.reason,
+          description: row.description,
+          created_at: iso(row.created_at),
+          target_type: row.target_type,
+          target_id: row.target_id,
+          target: contents.get(key)?.dto ?? null,
+          community_status: row.community_status,
+          community_reviewed_at: isoOrNull(row.community_reviewed_at),
+          open_reports_on_target: counts.get(key)?.reports ?? 0,
+          open_reporters_on_target: counts.get(key)?.reporters ?? 0,
+        };
+      }),
+    };
   }
 
   // The newest ENTRY_REPORTS_SHOWN open reports of each target, in one
@@ -682,17 +696,6 @@ export class CommunityReportsService {
       executor as Pool | PoolConnection,
       communityId,
       ids,
-    );
-  }
-
-  // The reported posts and comments of a page, one statement each.
-  private async contentOf(
-    targets: Array<{ type: CommunityReportTarget; id: string }>,
-    executor: Pick<Pool | PoolConnection, 'execute'> = this.pool,
-  ): Promise<Map<string, ReportedContentDto>> {
-    const loaded = await this.contentWithAuthorsOf(targets, executor);
-    return new Map(
-      [...loaded.entries()].map(([key, value]) => [key, value.dto]),
     );
   }
 

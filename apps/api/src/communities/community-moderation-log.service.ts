@@ -202,7 +202,7 @@ export type CommunityModerationEntry =
         | 'removal_reason_updated'
         | 'removal_reason_deleted';
       targetType: 'removal_reason';
-      metadata?: { title?: string };
+      metadata?: { removal_reason_title?: string };
     })
   | (EntryBase & {
       action: 'removal_reasons_reordered';

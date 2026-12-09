@@ -1,7 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsString, Length, Validate, ValidateIf } from 'class-validator';
-import { PlainTextConstraint } from './safe-text.constraint';
+import {
+  PlainTextConstraint,
+  SafeIdentifierConstraint,
+} from './safe-text.constraint';
 
 // Body of POST /posts/:id/remove, POST /comments/:id/remove, and
 // POST /communities/:name/reports/:id/remove. All fields are optional:
@@ -52,6 +55,7 @@ export class RemoveContentDto {
   @Transform(trim)
   @IsString()
   @Length(1, 36)
+  @Validate(SafeIdentifierConstraint)
   removal_reason_id?: string;
 
   /** Public message to the author; overrides the template message when both are given. */

@@ -149,7 +149,7 @@ export class CommunityRemovalReasonsService {
         action: 'removal_reason_created',
         targetType: 'removal_reason',
         targetId: id,
-        metadata: { title: input.title },
+        metadata: { removal_reason_title: input.title },
       });
 
       const [rows] = await connection.execute<RemovalReasonRow[]>(
@@ -204,7 +204,7 @@ export class CommunityRemovalReasonsService {
 
       await connection.execute<ResultSetHeader>(
         `UPDATE community_removal_reasons
-         SET title = ?, message = ?, rule_index = ?, updated_at = UTC_TIMESTAMP()
+         SET title = ?, message = ?, rule_index = ?
          WHERE id = ? AND deleted_at IS NULL`,
         [nextTitle, nextMessage, nextRuleIndex, reasonId],
       );
@@ -215,7 +215,7 @@ export class CommunityRemovalReasonsService {
         action: 'removal_reason_updated',
         targetType: 'removal_reason',
         targetId: reasonId,
-        metadata: { title: nextTitle },
+        metadata: { removal_reason_title: nextTitle },
       });
 
       const [rows] = await connection.execute<RemovalReasonRow[]>(
@@ -261,7 +261,7 @@ export class CommunityRemovalReasonsService {
         action: 'removal_reason_deleted',
         targetType: 'removal_reason',
         targetId: reasonId,
-        metadata: { title: existing.title },
+        metadata: { removal_reason_title: existing.title },
       });
     });
   }
@@ -304,7 +304,7 @@ export class CommunityRemovalReasonsService {
 
       for (let index = 0; index < ids.length; index += 1) {
         await connection.execute<ResultSetHeader>(
-          'UPDATE community_removal_reasons SET position = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?',
+          'UPDATE community_removal_reasons SET position = ? WHERE id = ?',
           [index, ids[index]],
         );
       }

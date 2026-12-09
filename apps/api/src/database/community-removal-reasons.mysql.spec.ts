@@ -16,6 +16,7 @@ import { CommunityRemovalReasonsService } from '../communities/community-removal
 import { CommunityRuleAcceptanceService } from '../communities/community-rule-acceptance.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from '../posts/posts.service';
+import { snapshotBefore } from './enum-history';
 import { loadMigrations, runMigrations } from './migrate';
 import { runSqlScript } from './sql-script';
 
@@ -26,6 +27,8 @@ const snapshot = readFileSync(
   resolve(__dirname, '../../../../data/community.sql'),
   'utf8',
 ).replace(/^CREATE DATABASE[^;]*;\s*USE community;/, '');
+
+const preceding = snapshotBefore(snapshot, '050');
 
 const integration =
   process.env.MYSQL_INTEGRATION_TEST === 'true' ? describe : describe.skip;
@@ -51,27 +54,27 @@ integration('community removal reasons (MySQL)', () => {
     });
     await runSqlScript(
       connection,
-      `CREATE DATABASE ${database}; USE ${database}; ${snapshot}`,
+      `CREATE DATABASE ${database}; USE ${database}; ${preceding}`,
     );
     const allMigrations = await loadMigrations(migrationsDir);
-    const upTo050 = allMigrations.filter((m) => m.order <= 50);
-    await runMigrations(connection, upTo050, () => undefined);
+    await runMigrations(connection, allMigrations, () => undefined);
 
     pool = createPool({ ...credentials, database });
     const log = new CommunityModerationLogService(pool);
     const notifications = new NotificationsService(pool);
+    const ruleAcceptance = new CommunityRuleAcceptanceService(pool);
     reasons = new CommunityRemovalReasonsService(pool, log);
     posts = new PostsService(
       pool,
       notifications,
-      new CommunityRuleAcceptanceService(pool, log),
+      ruleAcceptance,
       log,
       undefined,
       undefined,
       undefined,
       reasons,
     );
-    const comments = new CommentsService(pool, notifications);
+    const comments = new CommentsService(pool, notifications, ruleAcceptance);
     commentRemovals = new CommentRemovalService(
       pool,
       comments,

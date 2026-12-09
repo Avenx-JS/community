@@ -19,6 +19,7 @@ import { ModmailService } from '../modmail/modmail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from '../posts/posts.service';
 import { CommunityReportsService } from '../reports/community-reports.service';
+import { snapshotBefore } from './enum-history';
 import { loadMigrations, runMigrations } from './migrate';
 import { runSqlScript } from './sql-script';
 
@@ -29,6 +30,8 @@ const snapshot = readFileSync(
   resolve(__dirname, '../../../../data/community.sql'),
   'utf8',
 ).replace(/^CREATE DATABASE[^;]*;\s*USE community;/, '');
+
+const preceding = snapshotBefore(snapshot, '049');
 
 const integration =
   process.env.MYSQL_INTEGRATION_TEST === 'true' ? describe : describe.skip;
@@ -55,25 +58,20 @@ integration('community user notes (MySQL)', () => {
     });
     await runSqlScript(
       connection,
-      `CREATE DATABASE ${database}; USE ${database}; ${snapshot}`,
+      `CREATE DATABASE ${database}; USE ${database}; ${preceding}`,
     );
     const allMigrations = await loadMigrations(migrationsDir);
-    const upTo049 = allMigrations.filter((m) => m.order <= 49);
-    await runMigrations(connection, upTo049, () => undefined);
+    await runMigrations(connection, allMigrations, () => undefined);
 
     pool = createPool({ ...credentials, database });
     const log = new CommunityModerationLogService(pool);
     const notifications = new NotificationsService(pool);
+    const ruleAcceptance = new CommunityRuleAcceptanceService(pool);
     notes = new CommunityUserNotesService(pool, log);
     bans = new CommunityBansService(pool, log, notes);
     modmail = new ModmailService(pool, notifications, notes);
-    const posts = new PostsService(
-      pool,
-      notifications,
-      new CommunityRuleAcceptanceService(pool, log),
-      log,
-    );
-    const comments = new CommentsService(pool, notifications);
+    const posts = new PostsService(pool, notifications, ruleAcceptance, log);
+    const comments = new CommentsService(pool, notifications, ruleAcceptance);
     const commentRemovals = new CommentRemovalService(
       pool,
       comments,

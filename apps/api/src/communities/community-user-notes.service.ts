@@ -152,7 +152,7 @@ export class CommunityUserNotesService {
        WHERE n.community_id = ? AND n.user_id = ? AND n.deleted_at IS NULL
        ORDER BY n.created_at DESC, n.id DESC
        LIMIT ? OFFSET ?`,
-      [community.id, targetUser.id, String(limit), String(offset)],
+      [community.id, targetUser.id, limit, offset],
     );
 
     return {

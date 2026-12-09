@@ -8,8 +8,8 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import { PostsService } from '../posts/posts.service';
 import { CommunityReportsService } from '../reports/community-reports.service';
 import { CommunityBansService } from './community-bans.service';
-import type { CommunityModerationLogService } from './community-moderation-log.service';
-import type { CommunityRemovalReasonsService } from './community-removal-reasons.service';
+import { CommunityModerationLogService } from './community-moderation-log.service';
+import { CommunityRemovalReasonsService } from './community-removal-reasons.service';
 import type { CommunityRuleAcceptanceService } from './community-rule-acceptance.service';
 import {
   CommunityUserNotesService,
@@ -416,5 +416,76 @@ describe('Public removal reasons on content removal', () => {
     expect(JSON.stringify(h.notifications[0])).not.toContain(
       'Internal comment note',
     );
+  });
+
+  it('wires CommunityRemovalReasonsService through real CommunityModerationLogService without dropping metadata', async () => {
+    const insertedLogs: Array<{ sql: string; values: unknown[] }> = [];
+    const execute = async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('FROM communities c')) {
+        return [
+          [
+            {
+              id: 'c1',
+              name: 'rust',
+              creator_id: 'mod-1',
+              visibility: 'public',
+              can_moderate: 1,
+            },
+          ],
+          [],
+        ];
+      }
+      if (sql.includes('COUNT(*) AS active_count')) {
+        return [[{ active_count: 0, max_pos: null }], []];
+      }
+      if (sql.includes('FROM users WHERE id = ?')) {
+        return [[{ username: 'mod_one' }], []];
+      }
+      if (sql.startsWith('INSERT INTO community_moderation_actions')) {
+        insertedLogs.push({ sql, values });
+        return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('FROM community_removal_reasons')) {
+        return [
+          [
+            {
+              id: values[0] ?? 'rr-1',
+              title: 'Spam',
+              message: 'No spam.',
+              rule_index: null,
+              position: 0,
+              created_at: new Date('2026-12-01T00:00:00Z'),
+              updated_at: new Date('2026-12-01T00:00:00Z'),
+            },
+          ],
+          [],
+        ];
+      }
+      return [{ affectedRows: 1 }, []];
+    };
+    const connection = {
+      execute,
+      beginTransaction: async () => undefined,
+      commit: async () => undefined,
+      rollback: async () => undefined,
+      release: () => undefined,
+    } as unknown as PoolConnection;
+    const pool = {
+      execute,
+      getConnection: async () => connection,
+    } as unknown as Pool;
+
+    const realLog = new CommunityModerationLogService(pool);
+    const service = new CommunityRemovalReasonsService(pool, realLog);
+    await service.create('rust', 'mod-1', {
+      title: 'Spam',
+      message: 'No spam.',
+    });
+
+    expect(insertedLogs).toHaveLength(1);
+    const metadataJson = insertedLogs[0].values[7] as string;
+    expect(JSON.parse(metadataJson)).toEqual({
+      removal_reason_title: 'Spam',
+    });
   });
 });
