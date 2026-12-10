@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ModNotesSummaryResponse } from '../communities/communities.responses';
 import {
   COMMUNITY_REPORT_STATUSES,
   type CommunityReportStatus,
@@ -111,6 +112,13 @@ export class ModQueueEntryResponse implements ModQueueEntryDto {
       'The newest 25 open reports, each listed singly. Never the reporter.',
   })
   reports!: CommunityReportItemResponse[];
+
+  @ApiPropertyOptional({
+    type: ModNotesSummaryResponse,
+    description:
+      'Moderator-only summary of notes on the content author in this community.',
+  })
+  mod_notes?: ModNotesSummaryResponse;
 }
 
 export class ModQueueResponse implements Page<ModQueueEntryDto> {
@@ -188,4 +196,11 @@ export class CommunityReportDetailResponse
     description: 'The other open reports of the same content, newest 25.',
   })
   other_open_reports!: CommunityReportItemResponse[];
+
+  @ApiPropertyOptional({
+    type: ModNotesSummaryResponse,
+    description:
+      'Moderator-only summary of notes on the content author in this community.',
+  })
+  mod_notes?: ModNotesSummaryResponse;
 }

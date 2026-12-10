@@ -269,6 +269,25 @@ describe('assertNotificationEntry', () => {
     }
   });
 
+  it('keeps removal_reason_title and removal_reason_message on content_removed', () => {
+    const metadata = buildNotificationMetadata({
+      ...platform,
+      communityId: 'community-1',
+      type: 'content_removed',
+      subjectType: 'post',
+      metadata: {
+        post_title: 'Title',
+        removal_reason_title: 'Spam',
+        removal_reason_message: 'Please follow the community rules.',
+      },
+    });
+    expect(metadata).toEqual({
+      post_title: 'Title',
+      removal_reason_title: 'Spam',
+      removal_reason_message: 'Please follow the community rules.',
+    });
+  });
+
   it.each([
     ['type', { type: 'vote' }],
     ['subject type', { subjectType: 'community' }],

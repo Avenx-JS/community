@@ -263,10 +263,10 @@ export const LOCK_COMMENT_SQL = `SELECT cm.id, cm.author_id, cm.content, p.commu
 
 // Values: actor, reason, id. Takes over a moderator's removal too.
 export const ADMIN_REMOVE_SQL = (table: 'posts' | 'comments') =>
-  `UPDATE ${table} SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ?, removed_by_admin = TRUE WHERE id = ? AND removed_by_admin = FALSE`;
+  `UPDATE ${table} SET removed_at = UTC_TIMESTAMP(), removed_by = ?, removal_reason = ?, removal_reason_id = NULL, removed_by_admin = TRUE WHERE id = ? AND removed_by_admin = FALSE`;
 
 export const ADMIN_RESTORE_SQL = (table: 'posts' | 'comments') =>
-  `UPDATE ${table} SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, removed_by_admin = FALSE WHERE id = ? AND removed_at IS NOT NULL`;
+  `UPDATE ${table} SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, removal_reason_id = NULL, removed_by_admin = FALSE WHERE id = ? AND removed_at IS NOT NULL`;
 
 const toIso = (value: Date | string | null) =>
   value === null ? null : new Date(value).toISOString();

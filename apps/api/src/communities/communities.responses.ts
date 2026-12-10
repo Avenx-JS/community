@@ -1,5 +1,5 @@
 import { MediaResponse } from '../media/media.responses';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { COMMUNITY_VISIBILITIES } from '../common/community-visibility';
 import {
   COMMUNITY_POST_TYPES,
@@ -40,6 +40,21 @@ import {
 } from './community-moderation-log.service';
 import type { CommunityStatsDto } from './community-stats.service';
 import type { NotificationPreferencesDto } from './notification-preferences.service';
+import type {
+  CommunityRemovalReasonDto,
+  CommunityRemovalReasonListDto,
+} from './community-removal-reasons.service';
+import type {
+  CommunityUserNoteDto,
+  CommunityUserNoteListDto,
+  ModNotesSummaryDto,
+} from './community-user-notes.service';
+import {
+  USER_NOTE_CONTEXT_TYPES,
+  USER_NOTE_LABELS,
+  type UserNoteContextType,
+  type UserNoteLabel,
+} from './dto/community-user-note.dto';
 
 export class CommunityResponse implements CommunityDto {
   @ApiProperty()
@@ -449,6 +464,18 @@ export class CommunityStatsResponse implements CommunityStatsDto {
 }
 
 // A community ban as its moderators see it. Never public.
+export class ModNotesSummaryResponse implements ModNotesSummaryDto {
+  @ApiProperty({ type: 'integer' })
+  count!: number;
+
+  @ApiProperty({
+    enum: USER_NOTE_LABELS,
+    nullable: true,
+    description: 'Label of the newest note, or null when count is 0.',
+  })
+  latest_label!: UserNoteLabel | null;
+}
+
 export class CommunityBanResponse implements CommunityBanDto {
   @ApiProperty()
   id!: string;
@@ -494,6 +521,80 @@ export class CommunityBanResponse implements CommunityBanDto {
     description: 'In force now: not lifted, and permanent or not yet expired.',
   })
   active!: boolean;
+
+  @ApiPropertyOptional({
+    type: () => ModNotesSummaryResponse,
+    description: 'Moderator-only summary of user notes in this community.',
+  })
+  mod_notes?: ModNotesSummaryResponse;
+}
+
+export class CommunityUserNoteResponse implements CommunityUserNoteDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  username!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  author_username!: string | null;
+
+  @ApiProperty()
+  body!: string;
+
+  @ApiProperty({ enum: USER_NOTE_LABELS })
+  label!: UserNoteLabel;
+
+  @ApiProperty({ enum: USER_NOTE_CONTEXT_TYPES, nullable: true })
+  context_type!: UserNoteContextType | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  context_id!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  created_at!: string;
+}
+
+export class CommunityUserNoteListResponse implements CommunityUserNoteListDto {
+  @ApiProperty({ type: [CommunityUserNoteResponse] })
+  items!: CommunityUserNoteResponse[];
+
+  @ApiProperty({ type: 'integer' })
+  page!: number;
+
+  @ApiProperty({ type: 'integer' })
+  limit!: number;
+
+  @ApiProperty({ type: 'integer' })
+  total!: number;
+}
+
+export class CommunityRemovalReasonResponse implements CommunityRemovalReasonDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  title!: string;
+
+  @ApiProperty()
+  message!: string;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  rule_index!: number | null;
+
+  @ApiProperty({ type: 'integer' })
+  position!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  created_at!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updated_at!: string;
+}
+
+export class CommunityRemovalReasonListResponse implements CommunityRemovalReasonListDto {
+  @ApiProperty({ type: [CommunityRemovalReasonResponse] })
+  items!: CommunityRemovalReasonResponse[];
 }
 
 export class CommunityBanListResponse implements CommunityBanList {

@@ -44,7 +44,9 @@ export class CommentRemovalsController {
       'restoration and shown to everyone but reviewers as a tombstone in the ' +
       'thread, with its replies in place. Community creator and moderators ' +
       'only; the author deletes with DELETE. The author is notified without ' +
-      'the reason or the moderator.',
+      'the moderator or internal `reason`, and receives the public removal ' +
+      'reason title/message when `removal_reason_id` or `message_to_author` ' +
+      'is provided.',
   })
   @ApiAuthenticated({
     forbidden:

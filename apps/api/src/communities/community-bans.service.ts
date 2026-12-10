@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -20,6 +21,10 @@ import {
   isSqlTrue,
 } from '../common/community-moderation';
 import { CommunityModerationLogService } from './community-moderation-log.service';
+import {
+  CommunityUserNotesService,
+  type ModNotesSummaryDto,
+} from './community-user-notes.service';
 import type {
   CreateCommunityBanDto,
   LiftCommunityBanDto,
@@ -50,6 +55,7 @@ export interface CommunityBanDto {
   lift_reason: string | null;
   // In force now, by ACTIVE_COMMUNITY_BAN_PREDICATE: not lifted, not expired.
   active: boolean;
+  mod_notes?: ModNotesSummaryDto;
 }
 
 export interface CommunityBanList {
@@ -61,6 +67,7 @@ export interface CommunityBanList {
 
 interface CommunityBanRow extends RowDataPacket {
   id: string;
+  user_id?: string;
   username: string | null;
   reason: string;
   created_by_username: string | null;
@@ -93,7 +100,7 @@ const BAN_FROM = `FROM community_bans
        LEFT JOIN users creator ON creator.id = community_bans.created_by
        LEFT JOIN users lifter ON lifter.id = community_bans.lifted_by`;
 
-const BAN_SELECT = `SELECT community_bans.id,
+const BAN_SELECT = `SELECT community_bans.id, community_bans.user_id,
          ${visibleUsername('target')} AS username,
          community_bans.reason,
          ${visibleUsername('creator')} AS created_by_username,
@@ -142,6 +149,7 @@ export class CommunityBansService {
   constructor(
     @Inject(MYSQL_POOL) private readonly pool: Pool,
     private readonly moderationLog: CommunityModerationLogService,
+    @Optional() private readonly userNotes?: CommunityUserNotesService,
   ) {}
 
   // Not public: a list of excluded people is a moderation record, and
@@ -177,8 +185,24 @@ export class CommunityBansService {
       (RowDataPacket & { total: number | string })[]
     >(`SELECT COUNT(*) AS total FROM community_bans ${where}`, [community.id]);
 
+    const userIds = rows
+      .map((row) => row.user_id)
+      .filter((id): id is string => typeof id === 'string');
+    const summaries = this.userNotes
+      ? await this.userNotes.summarizeForUsers(this.pool, community.id, userIds)
+      : undefined;
+
     return {
-      items: rows.map(toDto),
+      items: rows.map((row) => {
+        const dto = toDto(row);
+        if (summaries && row.user_id) {
+          dto.mod_notes = summaries.get(row.user_id) ?? {
+            count: 0,
+            latest_label: null,
+          };
+        }
+        return dto;
+      }),
       page,
       limit,
       total: Number(counts[0]?.total ?? 0),

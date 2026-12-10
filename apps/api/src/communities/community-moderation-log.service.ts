@@ -13,6 +13,7 @@ import {
 } from '../common/community-moderation';
 import { hasControlCharacters } from '../common/safe-text.constraint';
 import type { ListCommunityModerationActionsDto } from './dto/list-community-moderation-actions.dto';
+import { USER_NOTE_LABELS } from './dto/community-user-note.dto';
 import {
   COMMUNITY_VISIBILITIES,
   visibleCommunityColumnsSql,
@@ -61,9 +62,18 @@ export const COMMUNITY_MODERATION_ACTIONS = [
   // A platform administrator acting on the community's people (migration
   // 044): the actor is the administrator, the target the account, and the
   // administrator's reason is kept, so moderators can see who and why.
+  // Moderator account-ownership / stepping down / admin actions (042-044)
   'admin_owner_changed',
   'admin_moderator_added',
   'admin_moderator_removed',
+  // Moderator notes on users (migration 049).
+  'user_note_added',
+  'user_note_deleted',
+  // Predefined removal reasons (migration 050).
+  'removal_reason_created',
+  'removal_reason_updated',
+  'removal_reason_deleted',
+  'removal_reasons_reordered',
 ] as const;
 
 export type CommunityModerationAction =
@@ -75,6 +85,7 @@ export const COMMUNITY_MODERATION_TARGETS = [
   'user',
   'rule_document',
   'community',
+  'removal_reason',
 ] as const;
 
 export type CommunityModerationTarget =
@@ -100,7 +111,11 @@ export type CommunityModerationEntry =
   | (EntryBase & {
       action: 'post_removed';
       targetType: 'post';
-      metadata?: { reason?: string };
+      metadata?: {
+        reason?: string;
+        removal_reason_id?: string;
+        removal_reason_title?: string;
+      };
     })
   | (EntryBase & {
       action: 'comment_locked' | 'comment_unlocked' | 'comment_restored';
@@ -110,7 +125,11 @@ export type CommunityModerationEntry =
   | (EntryBase & {
       action: 'comment_removed';
       targetType: 'comment';
-      metadata?: { reason?: string };
+      metadata?: {
+        reason?: string;
+        removal_reason_id?: string;
+        removal_reason_title?: string;
+      };
     })
   | (EntryBase & {
       action: 'member_banned';
@@ -166,6 +185,29 @@ export type CommunityModerationEntry =
       targetType: 'post' | 'comment';
       // How many reports the decision closed; never who filed them.
       metadata?: { reports?: number };
+    })
+  | (EntryBase & {
+      action: 'user_note_added';
+      targetType: 'user';
+      metadata?: { username?: string; note_id?: string; label?: string };
+    })
+  | (EntryBase & {
+      action: 'user_note_deleted';
+      targetType: 'user';
+      metadata?: { username?: string; note_id?: string };
+    })
+  | (EntryBase & {
+      action:
+        | 'removal_reason_created'
+        | 'removal_reason_updated'
+        | 'removal_reason_deleted';
+      targetType: 'removal_reason';
+      metadata?: { removal_reason_title?: string };
+    })
+  | (EntryBase & {
+      action: 'removal_reasons_reordered';
+      targetType: 'community';
+      metadata?: { count?: number };
     });
 
 // The community fields PATCH /communities/:name may change; a
@@ -304,15 +346,65 @@ function isoDateValue(
   return value;
 }
 
-function reportCountValue(
+function positiveIntValue(
   metadata: Record<string, unknown>,
+  key: string,
 ): number | undefined {
-  const value = metadata.reports;
+  const value = metadata[key];
   if (value === undefined) {
     return undefined;
   }
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw invalid('reports');
+    throw invalid(key);
+  }
+  return value;
+}
+
+function reportCountValue(
+  metadata: Record<string, unknown>,
+): number | undefined {
+  return positiveIntValue(metadata, 'reports');
+}
+
+function shortIdValue(
+  metadata: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = stringValue(metadata, key);
+  if (
+    value !== undefined &&
+    (value.length === 0 ||
+      value.length > 36 ||
+      hasControlCharacters(value, false))
+  ) {
+    throw invalid(key);
+  }
+  return value;
+}
+
+function noteLabelValue(metadata: Record<string, unknown>): string | undefined {
+  const value = stringValue(metadata, 'label');
+  if (
+    value !== undefined &&
+    !(USER_NOTE_LABELS as readonly string[]).includes(value)
+  ) {
+    throw invalid('label');
+  }
+  return value;
+}
+
+function reasonTitleValue(
+  metadata: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = stringValue(metadata, key);
+  if (
+    value !== undefined &&
+    (value.trim().length === 0 ||
+      value.length > 100 ||
+      hasControlCharacters(value, false))
+  ) {
+    throw invalid(key);
   }
   return value;
 }
@@ -378,6 +470,11 @@ export function buildCommunityModerationMetadata(
     case 'post_removed':
     case 'comment_removed':
       keep('reason', reasonValue(metadata));
+      keep('removal_reason_id', shortIdValue(metadata, 'removal_reason_id'));
+      keep(
+        'removal_reason_title',
+        reasonTitleValue(metadata, 'removal_reason_title'),
+      );
       break;
     case 'member_banned':
       keep('username', usernameValue(metadata));
@@ -416,6 +513,26 @@ export function buildCommunityModerationMetadata(
     case 'report_approved':
     case 'report_removed':
       keep('reports', reportCountValue(metadata));
+      break;
+    case 'user_note_added':
+      keep('username', usernameValue(metadata));
+      keep('note_id', shortIdValue(metadata, 'note_id'));
+      keep('label', noteLabelValue(metadata));
+      break;
+    case 'user_note_deleted':
+      keep('username', usernameValue(metadata));
+      keep('note_id', shortIdValue(metadata, 'note_id'));
+      break;
+    case 'removal_reason_created':
+    case 'removal_reason_updated':
+    case 'removal_reason_deleted':
+      keep(
+        'removal_reason_title',
+        reasonTitleValue(metadata, 'removal_reason_title'),
+      );
+      break;
+    case 'removal_reasons_reordered':
+      keep('count', positiveIntValue(metadata, 'count'));
       break;
     default:
       // Lock, unlock, restore, pin and unpin carry no metadata.

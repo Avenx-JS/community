@@ -57,6 +57,14 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
       'community-bans',
       'Community-scoped bans and member removal, by community moderators. Not platform restrictions.',
     )
+    .addTag(
+      'community-user-notes',
+      'Moderator-only notes on community members, scoped to one community.',
+    )
+    .addTag(
+      'community-removal-reasons',
+      'Predefined community-scoped removal reasons for posts and comments.',
+    )
     .addTag('subscriptions', "The authenticated user's memberships.")
     .addTag('posts', 'Posts within communities.')
     .addTag('saved-posts', "The authenticated user's private saved posts.")

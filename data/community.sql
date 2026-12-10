@@ -190,9 +190,15 @@ CREATE TABLE community_moderation_actions (
         'moderator_left',
         'admin_owner_changed',
         'admin_moderator_added',
-        'admin_moderator_removed'
+        'admin_moderator_removed',
+        'user_note_added',
+        'user_note_deleted',
+        'removal_reason_created',
+        'removal_reason_updated',
+        'removal_reason_deleted',
+        'removal_reasons_reordered'
     ) NOT NULL,
-    target_type ENUM('post', 'comment', 'user', 'rule_document', 'community') NOT NULL,
+    target_type ENUM('post', 'comment', 'user', 'rule_document', 'community', 'removal_reason') NOT NULL,
     target_id VARCHAR(36) NOT NULL,
     metadata JSON NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1110,6 +1116,60 @@ CREATE TABLE appeals (
         FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
+-- Moderator notes on community users (049_create_community_user_notes).
+-- Its enum members are in CREATE TABLE community_moderation_actions above.
+CREATE TABLE community_user_notes (
+    id VARCHAR(36) PRIMARY KEY,
+    community_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    author_id VARCHAR(36) NULL,
+    body TEXT NOT NULL,
+    label ENUM('note', 'warning', 'spam', 'abuse', 'good_contributor') NOT NULL DEFAULT 'note',
+    context_type ENUM('post', 'comment', 'modmail') NULL,
+    context_id VARCHAR(36) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+    CONSTRAINT chk_community_user_notes_context CHECK (
+        (context_type IS NULL AND context_id IS NULL)
+        OR (context_type IS NOT NULL AND context_id IS NOT NULL)
+    ),
+    INDEX idx_community_user_notes_user (community_id, user_id, created_at, id),
+    INDEX idx_community_user_notes_author (author_id),
+    CONSTRAINT fk_community_user_notes_community
+        FOREIGN KEY (community_id) REFERENCES communities(id) ON DELETE CASCADE,
+    CONSTRAINT fk_community_user_notes_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_community_user_notes_author
+        FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- Predefined community removal reasons (050_create_community_removal_reasons).
+-- Its enum members are in CREATE TABLE community_moderation_actions above.
+CREATE TABLE community_removal_reasons (
+    id VARCHAR(36) PRIMARY KEY,
+    community_id VARCHAR(36) NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    message TEXT NOT NULL,
+    rule_index INT NULL,
+    position INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+    INDEX idx_community_removal_reasons_community (community_id, deleted_at, position, created_at, id),
+    CONSTRAINT fk_community_removal_reasons_community
+        FOREIGN KEY (community_id) REFERENCES communities(id) ON DELETE CASCADE
+);
+ALTER TABLE posts
+  ADD COLUMN removal_reason_id VARCHAR(36) NULL,
+  ADD INDEX idx_posts_removal_reason (removal_reason_id),
+  ADD CONSTRAINT fk_posts_removal_reason
+      FOREIGN KEY (removal_reason_id) REFERENCES community_removal_reasons(id) ON DELETE SET NULL;
+ALTER TABLE comments
+  ADD COLUMN removal_reason_id VARCHAR(36) NULL,
+  ADD INDEX idx_comments_removal_reason (removal_reason_id),
+  ADD CONSTRAINT fk_comments_removal_reason
+      FOREIGN KEY (removal_reason_id) REFERENCES community_removal_reasons(id) ON DELETE SET NULL;
+
 CREATE TABLE schema_migrations (
     version VARCHAR(64) PRIMARY KEY,
     applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -1164,4 +1224,6 @@ INSERT INTO schema_migrations (version) VALUES
     ('045_add_mentions'),
     ('046_create_modmail'),
     ('047_create_user_follows'),
-    ('048_create_appeals');
+    ('048_create_appeals'),
+    ('049_create_community_user_notes'),
+    ('050_create_community_removal_reasons');

@@ -4674,6 +4674,52 @@ It reads `ACTIVE_COMMUNITY_BAN_STATE_SQL`, which is built on the shared
 caller's connection, as the rule gate does, so inside the post, comment and vote
 transactions it runs on their connection.
 
+#### Moderator notes on users
+
+Moderator-only notes (`community_user_notes`, migration `049_create_community_user_notes`)
+provide shared team memory about an account within one community. Notes are
+never visible to the subject user, never shared across communities, and never
+included in `/users/me/export` (they are moderator records about the user, not
+user-authored data).
+
+| Route | Success | Purpose |
+| --- | --- | --- |
+| `GET /communities/:name/users/:username/notes` | `200`, `{ "items", "page", "limit", "total" }` | Paged notes for a user, newest first |
+| `POST /communities/:name/users/:username/notes` | `201`, the note | Adds a note (`body`, `label`, optional `context_type` + `context_id` in the same community) |
+| `DELETE /communities/:name/users/:username/notes/:id` | `204` | Soft-deletes a note (any current moderator or creator of the community) |
+
+- **Authorisation**: community creator and moderators only (`404` for an unknown,
+  deleted, or suspended community before `403`, then `404` for an unknown or
+  deleted user/note).
+- **Moderation log**: creating and deleting notes record `user_note_added` and
+  `user_note_deleted` in `community_moderation_actions` (without storing the
+  note `body` in log metadata).
+- **Inline summaries (`mod_notes`)**: `mod_notes` (`{ count, latest_label }`) is
+  included on ban list items (`GET /communities/:name/bans`), modqueue entries
+  (`GET /communities/:name/modqueue`), community report detail
+  (`GET /communities/:name/reports/:id`), and moderator-viewed modmail thread
+  detail (`GET /communities/:name/modmail/:id`, omitted on `/users/me/modmail/:id`).
+
+#### Predefined removal reasons
+
+Predefined removal reasons (`community_removal_reasons`, migration
+`050_create_community_removal_reasons`) let moderators maintain up to 50
+reusable, rule-linked removal templates per community. Soft-deleting a reason
+preserves historical `removal_reason_id` references on removed posts and comments.
+
+| Route | Success | Purpose |
+| --- | --- | --- |
+| `GET /communities/:name/removal-reasons` | `200`, `{ "items" }` | Lists active removal reasons ordered by `position` |
+| `POST /communities/:name/removal-reasons` | `201`, the reason | Creates a removal reason (`title`, `message`, optional `rule_index`) |
+| `PATCH /communities/:name/removal-reasons/:id` | `200`, the reason | Updates `title`, `message`, or `rule_index` (`null` unlinks) |
+| `DELETE /communities/:name/removal-reasons/:id` | `204` | Soft-deletes a removal reason |
+| `PUT /communities/:name/removal-reasons/order` | `200`, `{ "items" }` | Reorders all active removal reasons (`ids` array) |
+
+- **Authorisation & logging**: community creator and moderators only (`404`
+  before `403`). Writes record `removal_reason_created`,
+  `removal_reason_updated`, `removal_reason_deleted`, and
+  `removal_reasons_reordered` in `community_moderation_actions`.
+
 | Gated path | Community resolved from |
 | --- | --- |
 | `POST /communities/:name/subscribe` | The route name. Without this a ban is defeated at once: banning deletes the membership, and nothing else stops an immediate rejoin |
@@ -5613,11 +5659,20 @@ it. That discards the record of the removal; it is the author's right over their
 own words, which this change keeps. If removed content must be preserved for
 report review, refusing that `DELETE` with `409` is the follow-up.
 
-**The body.** `RemoveContentDto` takes an optional `reason`: trimmed, 1-2,000
-characters of plain text, the rules of `LiftRestrictionDto`. It is optional by
-decision rather than by default: a moderator clearing obvious spam should not
-have to type, and `removal_reason` is nullable. An empty, over-long or
-control-character reason, or any other property, returns `400` and writes
+**The body.** `RemoveContentDto` takes three optional fields:
+- `reason`: **internal**, moderator-only (trimmed, 1–2,000 characters of plain
+  text). Stored in `removal_reason` on the post/comment and in the moderation
+  log; **never** sent to the author.
+- `removal_reason_id`: **public** template ID belonging to the same community.
+  Stored in `removal_reason_id` on the post/comment and logged in
+  `community_moderation_actions`; its `title` and `message` are sent to the
+  author in `content_removed`.
+- `message_to_author`: **public** plain-text message (1–2,000 characters) sent
+  to the author in `content_removed`, overriding the template's default
+  `message` when both are provided.
+
+An empty, over-long or control-character value, an unknown property, or a
+`removal_reason_id` not active in the community returns `400` and writes
 nothing. `restore` takes no body.
 
 **Flow.** Each route runs in a transaction: a `FOR UPDATE` read evaluating
@@ -5626,22 +5681,22 @@ nothing. `restore` takes no body.
 created or moderates the community (the author is pointed at `DELETE`), and
 `409` for removing removed content or restoring content that is not removed.
 Removal sets `removed_at` from the database clock (`UTC_TIMESTAMP()`),
-`removed_by` from the token and `removal_reason`; restoration clears all three.
+`removed_by` from the token, `removal_reason`, and `removal_reason_id`;
+restoration clears all four.
 Each route writes exactly one moderation-log entry (`post_removed`,
 `post_restored`, `comment_removed`, `comment_restored`; a removal's entry
-carries the reason) in the same transaction. A failed log or notification write
+carries `reason`, `removal_reason_id`, and `removal_reason_title` when given)
+in the same transaction. A failed log or notification write
 rolls the change back, and the connection is released on every path.
 
-**The author is notified, without the reason or the moderator.** A removal
-writes one `content_removed` notification on the same connection, exactly as
-the old hard-delete path did: `actor_id` is `NULL` and the metadata is the
-content snapshot only (`post_title`, or `excerpt` for a comment). It never
-carries `removal_reason` or the moderator's identity. The reason is
-moderator-facing (row and moderation log only), and leaking it through the inbox
-would undo the rule of
-[Moderation notifications](#moderation-notifications). Restoration notifies
-nobody: a new `notifications.type` value needs a migration, so a
-`content_restored` notification is a follow-up.
+**The author is notified without the moderator or internal `reason`.** A removal
+writes one `content_removed` notification on the same connection: `actor_id` is
+`NULL`, and the metadata includes the content snapshot (`post_title` or
+`excerpt`) plus `removal_reason_title` and `removal_reason_message` only when
+`removal_reason_id` or `message_to_author` is provided. The internal `reason`
+(`removal_reason`) and the moderator's identity never appear in the
+notification. Restoration notifies nobody: a new `notifications.type` value
+needs a migration, so a `content_restored` notification is a follow-up.
 
 **Restoring a comment whose post is removed** is `409` naming the post
 ("restore the post first"), rather than succeeding into a thread only reviewers
@@ -7410,7 +7465,7 @@ does for the audit log. Allowed keys depend on the type:
 | `report_resolved`     | `status` (`resolved` or `rejected`)       | none                                                    |
 | `restriction_applied` | `restriction_type` (`suspension`, `ban`)  | `expires_at`, for a temporary suspension                |
 | `restriction_lifted`  | `restriction_type`                        | none                                                    |
-| `content_removed`     | none                                      | `community_name`, `post_title`, `excerpt`; never a name |
+| `content_removed`     | none                                      | `community_name`, `post_title`, `excerpt`, `removal_reason_title`, `removal_reason_message`; never a moderator name or internal `reason` |
 | `community_ownership_transferred` | none                       | `actor_username` (the former owner), `community_name` |
 | `community_moderator_left` | none                              | `actor_username` (the former moderator), `community_name` |
 | `community_ownership_assigned`, `community_ownership_revoked`, `community_moderator_assigned` | none | `community_name`; never the administrator or the reason |
@@ -7609,7 +7664,7 @@ it.
 | A report reaches `resolved` or `rejected`                  | `AdminReportsService.updateStatus`              | the reporter         | `report_resolved`     | the report                  | `status` only                                          |
 | A suspension or ban is applied                             | `AdminRestrictionsService.apply`                | the restricted user  | `restriction_applied` | the restriction             | `restriction_type`, plus `expires_at` for a suspension |
 | A restriction is lifted                                    | `AdminRestrictionsService.lift`                 | the user             | `restriction_lifted`  | the restriction             | `restriction_type` only                                |
-| A community moderator or creator removes someone's content | `PostsService.removeContent`, `CommentRemovalService.remove` | the content's author | `content_removed`     | the removed post or comment | `post_title` for a post, `excerpt` for a comment; never `removal_reason` |
+| A community moderator or creator removes someone's content | `PostsService.removeContent`, `CommentRemovalService.remove` | the content's author | `content_removed`     | the removed post or comment | `post_title` for a post, `excerpt` for a comment, plus `removal_reason_title` / `removal_reason_message` when given; never internal `removal_reason` |
 | A platform administrator changes a community's owner or adds a moderator | `AdminCommunityStaffService` | the new owner, the previous owner, the new moderator | `community_ownership_assigned`, `community_ownership_revoked`, `community_moderator_assigned` | the community | `community_name` only; never the administrator or the reason |
 
 - **Reports.** `{ status }` answers "was my report acted on?" and nothing more.

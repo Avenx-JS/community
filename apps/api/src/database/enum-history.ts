@@ -14,6 +14,20 @@ export const COMMUNITY_MODERATION_ACTION_ADDITIONS: EnumAdditions = [
     '044',
     ['admin_owner_changed', 'admin_moderator_added', 'admin_moderator_removed'],
   ],
+  ['049', ['user_note_added', 'user_note_deleted']],
+  [
+    '050',
+    [
+      'removal_reason_created',
+      'removal_reason_updated',
+      'removal_reason_deleted',
+      'removal_reasons_reordered',
+    ],
+  ],
+];
+
+export const COMMUNITY_MODERATION_TARGET_ADDITIONS: EnumAdditions = [
+  ['050', ['removal_reason']],
 ];
 
 export const NOTIFICATION_TYPE_ADDITIONS: EnumAdditions = [
@@ -109,6 +123,16 @@ const FOLDED_MIGRATIONS: ReadonlyArray<
   ['046', '046_create_modmail', 'Modmail'],
   ['047', '047_create_user_follows', 'Following users'],
   ['048', '048_create_appeals', "Appeals of administrators' decisions"],
+  [
+    '049',
+    '049_create_community_user_notes',
+    'Moderator notes on community users',
+  ],
+  [
+    '050',
+    '050_create_community_removal_reasons',
+    'Predefined community removal reasons',
+  ],
 ];
 
 // The snapshot as it stood before migration `version`: for it and every
@@ -123,6 +147,7 @@ const FOLDED_MIGRATIONS: ReadonlyArray<
 // community_user_flairs.kind), is left alone there.
 const ENUM_COLUMNS: ReadonlyArray<readonly [EnumAdditions, string]> = [
   [COMMUNITY_MODERATION_ACTION_ADDITIONS, 'action'],
+  [COMMUNITY_MODERATION_TARGET_ADDITIONS, 'target_type'],
   [ADMIN_ACTION_ADDITIONS, 'action'],
   [NOTIFICATION_TYPE_ADDITIONS, 'type'],
   [NOTIFICATION_SUBJECT_TYPE_ADDITIONS, 'subject_type'],

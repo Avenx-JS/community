@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { CommunitiesModule } from '../communities/communities.module';
 import { DatabaseModule } from '../database/database.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import {
@@ -9,7 +10,7 @@ import {
 import { ModmailService } from './modmail.service';
 
 @Module({
-  imports: [AuthModule, DatabaseModule, NotificationsModule],
+  imports: [AuthModule, CommunitiesModule, DatabaseModule, NotificationsModule],
   controllers: [CommunityModmailController, OwnModmailController],
   providers: [ModmailService],
 })

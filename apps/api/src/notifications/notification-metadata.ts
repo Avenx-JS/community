@@ -144,6 +144,9 @@ export type NotificationEntry =
         community_name?: string;
         post_title?: string;
         excerpt?: string;
+        // Public removal reason title/message only; never the internal reason.
+        removal_reason_title?: string;
+        removal_reason_message?: string;
       };
     }
   // Not a moderation type: the former owner is named, since the new owner
@@ -356,6 +359,9 @@ export const NOTIFICATION_SNAPSHOT_LIMITS = {
   thread_subject: 200,
   // The appeal decision note, bounded at 2000 by the route.
   decision_note: 2000,
+  // Public removal reason title (VARCHAR(100)) and message (1-2000).
+  removal_reason_title: 100,
+  removal_reason_message: 2000,
 } as const;
 
 function isIdentifier(value: unknown): value is string {
@@ -531,11 +537,19 @@ export function buildNotificationMetadata(
       }
       break;
     case 'content_removed':
-      // Never the moderator's username.
+      // Never the moderator's username or internal reason.
       fields.push(
         ['community_name', nameValue(metadata, 'community_name')],
         ['post_title', snapshotValue(metadata, 'post_title')],
         ['excerpt', snapshotValue(metadata, 'excerpt')],
+        [
+          'removal_reason_title',
+          snapshotValue(metadata, 'removal_reason_title'),
+        ],
+        [
+          'removal_reason_message',
+          snapshotValue(metadata, 'removal_reason_message'),
+        ],
       );
       break;
     case 'new_follower':

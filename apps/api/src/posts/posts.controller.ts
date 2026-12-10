@@ -203,7 +203,9 @@ export class PostsController {
       'kept for review and restoration, and hidden from everyone but the ' +
       "community's creator and moderators and platform admins. Community " +
       'creator and moderators only; the author deletes with DELETE. The ' +
-      'author is notified without the reason or the moderator.',
+      'author is notified without the moderator or internal `reason`, and ' +
+      'receives the public removal reason title/message when ' +
+      '`removal_reason_id` or `message_to_author` is provided.',
   })
   @ApiAuthenticated({
     forbidden:
