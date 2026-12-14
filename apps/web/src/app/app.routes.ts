@@ -1,3 +1,17 @@
 import { Routes } from '@angular/router';
 
-export const routes: Routes = [];
+export const routes: Routes = [
+  {
+    path: '',
+    // Without 'full' the empty path matches every URL, and the home chunk
+    // would load on unknown ones too.
+    pathMatch: 'full',
+    loadChildren: () => import('./features/home/home.routes').then((m) => m.homeRoutes),
+  },
+  // Must stay last: it matches everything.
+  {
+    path: '**',
+    title: 'Page not found | Avenx.js Community',
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+  },
+];

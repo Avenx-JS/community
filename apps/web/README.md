@@ -1,59 +1,54 @@
-# Web
+# Web client
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.7.
+The web client of the Avenx.js community platform: Angular 21 with standalone
+components, SCSS and [Vitest](https://vitest.dev/). It talks to the REST API in
+[`apps/api`](../api/README.md).
 
-## Development server
+## Commands
 
-To start a local development server, run:
+Run them from `apps/web`, after `npm install`.
 
-```bash
-ng serve
+| Command | What it does |
+| --- | --- |
+| `npm start` | Development server on `http://localhost:4200/`, reloads on changes |
+| `npm run build` | Production build into `dist/` |
+| `npm test` | Unit tests; watches for changes in a terminal |
+| `npm test -- --watch=false` | Unit tests, one run |
+
+## Structure
+
+```
+src/app/
+  core/      auth, API client, interceptors, guards, error handling
+  layout/    shell, header, navigation
+  shared/    reusable UI components, pipes
+  features/  home, not-found, auth, feed, communities, posts, notifications,
+             modmail, moderation, admin
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+This is the agreed layout, not a list of what exists: a folder is created
+together with its first file.
 
-## Code scaffolding
+### Dependency rule
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+| Folder | May import from |
+| --- | --- |
+| `features/<name>` | `core`, `shared`, and its own folder, **never another feature** |
+| `layout` | `core`, `shared` |
+| `core` | `shared` |
+| `shared` | nothing else in `src/app` |
 
-```bash
-ng generate component component-name
-```
+Code that two features need moves to `shared` if it is presentation, and to
+`core` if it holds state or talks to the API. Features reach each other through
+links, not imports. Only `app.routes.ts` refers to features, through lazy imports.
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+### Routes
 
-```bash
-ng generate --help
-```
+Every feature is lazy loaded, so its code is not part of the initial bundle:
 
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- A feature has its own routes file, `features/<name>/<name>.routes.ts`, which
+  `app.routes.ts` loads with `loadChildren`.
+- A single page without child routes can use `loadComponent` instead, like
+  `features/not-found`.
+- Every page route sets a `title`.
+- The `**` route stays last in `app.routes.ts`.
