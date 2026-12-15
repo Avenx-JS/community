@@ -14,6 +14,7 @@ Run them from `apps/web`, after `npm install`.
 | `npm run build` | Production build into `dist/` |
 | `npm test` | Unit tests; watches for changes in a terminal |
 | `npm test -- --watch=false` | Unit tests, one run |
+| `npm run lint` | ESLint with Prettier; `npm run lint -- --fix` fixes what it can |
 
 ## Structure
 
@@ -41,6 +42,8 @@ together with its first file.
 Code that two features need moves to `shared` if it is presentation, and to
 `core` if it holds state or talks to the API. Features reach each other through
 links, not imports. Only `app.routes.ts` refers to features, through lazy imports.
+
+`npm run lint` enforces this rule (`eslint.config.mjs`). Change both together.
 
 ### Routes
 
