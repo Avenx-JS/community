@@ -13,6 +13,9 @@ import { MYSQL_POOL } from '../auth/auth.service';
           user: process.env.MYSQL_USER,
           password: process.env.MYSQL_PASSWORD,
           database: process.env.MYSQL_DATABASE,
+          // The collation of the tables (MySQL 8 default). The driver defaults to
+          // utf8mb4_unicode_ci, which MySQL refuses to compare with it (1267).
+          charset: 'UTF8MB4_0900_AI_CI',
           connectionLimit: 10,
           waitForConnections: true,
           queueLimit: 0,

@@ -2858,7 +2858,9 @@ error are logged server-side (`HealthService`, level `warn`).
 **Exposure.** The route is public, like `GET /health`. If dependency latencies
 should not be visible from the internet, restrict it at the reverse proxy
 instead of adding authentication, which probes rarely support; see the
-commented `location` in `deploy/nginx/community.conf`.
+commented `location` in `deploy/nginx/community.conf`. Through that proxy the
+routes are `/api/health` and `/api/health/ready`; `/health` there is the web
+client and always `200`.
 
 ### Graceful shutdown
 
@@ -3454,8 +3456,10 @@ Set `CORS_ORIGINS` to a comma-separated list of exact origins, including scheme
 and port when present, with no paths or wildcard values. In development, the
 default is `http://localhost:4200,http://127.0.0.1:4200`; set the variable to
 override it or to an empty value to allow no browser origins. In production the
-default is empty, so configure the deployed web application's exact origin(s)
-explicitly. Requests without an `Origin` header remain usable for server-side
+default is empty, which suits the bundled deployment: nginx serves the web
+client and the API (under `/api`) from one origin, and same-origin requests need
+no CORS. Configure the exact origin(s) of any web application served from
+elsewhere. Requests without an `Origin` header remain usable for server-side
 clients; an unconfigured browser origin receives no CORS permission. CORS is
 not authentication or CSRF protection and does not block non-browser clients.
 
@@ -3496,6 +3500,10 @@ deliberately. The docs routes are not rate limited, and their pages get their
 own Content Security Policy (same-origin scripts and requests, inline styles),
 while every API route keeps the policy described under "Security headers and
 CORS".
+
+Behind nginx the API lives under `/api`, but the documented paths leave the
+prefix out. Swagger UI opens at `/api/docs`, but its "Try it out" requests go to
+the web client there; use it on the API's own port instead.
 
 How the document is built, and what a new route needs:
 
@@ -6654,7 +6662,8 @@ may run as a page) and `Cache-Control: private, max-age=300`, short because
 visibility follows content that can be removed at any time. A removed post's
 file is `404` to its reviewers too; they see the post itself.
 
-**`url`** is `/media/:id/file`, relative to the API, so every read goes
+**`url`** is `/media/:id/file`, relative to the API (`/api/media/:id/file`
+for a browser behind the proxy), so every read goes
 through this rule. With `MEDIA_PUBLIC_BASE_URL` set, `url` points at that base
 plus the storage key instead (a CDN or a public bucket), and fetching the file
 no longer passes the rule: the unguessable key is then the only protection.
@@ -8043,7 +8052,8 @@ data: {"reason":"session_ended"}
   comment line every `NOTIFICATION_STREAM_HEARTBEAT_SECONDS` (25) keeps idle
   streams below proxy timeouts. `docker compose --profile proxy up` starts
   nginx with `deploy/nginx/community.conf`, which turns buffering and gzip
-  off for the stream and allows it an hour of read time; set
+  off for the stream (`/api/notifications/stream` there) and allows it an hour
+  of read time; set
   `TRUST_PROXY_HOPS=1` for the API behind it.
 
 #### Web Push
