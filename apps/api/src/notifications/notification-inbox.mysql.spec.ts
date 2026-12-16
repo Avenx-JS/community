@@ -18,6 +18,7 @@ import {
   MARK_READ_SQL,
   UNREAD_COUNT_SQL,
 } from './notification-inbox.service';
+import { MYSQL_CHARSET } from '../database/mysql-charset';
 import { runSqlScript } from '../database/sql-script';
 
 const migration = resolve(
@@ -56,6 +57,7 @@ integration('notification inbox query plans (MySQL)', () => {
       port: Number(process.env.MYSQL_PORT ?? 3306),
       user: process.env.MYSQL_USER,
       password: process.env.MYSQL_PASSWORD,
+      charset: MYSQL_CHARSET,
       multipleStatements: true,
     });
     await runSqlScript(

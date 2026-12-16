@@ -21,6 +21,7 @@ import { PostsService } from '../posts/posts.service';
 import { CommunityReportsService } from '../reports/community-reports.service';
 import { snapshotBefore } from './enum-history';
 import { loadMigrations, runMigrations } from './migrate';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const migrationsDir = resolve(__dirname, '../../../../data/migrations');
@@ -43,6 +44,7 @@ integration('community user notes (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

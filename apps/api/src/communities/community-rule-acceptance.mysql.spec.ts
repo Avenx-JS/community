@@ -10,6 +10,7 @@ import {
   type RowDataPacket,
 } from 'mysql2/promise';
 import { CommunityRuleAcceptanceService } from './community-rule-acceptance.service';
+import { MYSQL_CHARSET } from '../database/mysql-charset';
 import { runSqlScript } from '../database/sql-script';
 
 const migrations = resolve(__dirname, '../../../../data/migrations');
@@ -34,6 +35,7 @@ integration('community rule acceptances (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let admin: Connection;
   let pool: Pool;

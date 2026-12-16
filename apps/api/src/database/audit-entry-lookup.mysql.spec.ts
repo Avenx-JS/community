@@ -11,6 +11,7 @@ import {
 } from 'mysql2/promise';
 import { AdminAuditLogService } from '../admin/admin-audit-log.service';
 import { ListAdminActionsDto } from '../admin/dto/list-admin-actions.dto';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 // The full-install snapshot without its database selection.
@@ -34,6 +35,7 @@ integration('audit entry lookup (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;
