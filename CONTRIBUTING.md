@@ -106,10 +106,12 @@ Run these commands from `apps/web`.
 | `npm test -- --watch=false` | Unit specs (`src/**/*.spec.ts`), once. `npm test` alone watches for changes. |
 | `npm run lint` | ESLint with Prettier, the template accessibility rules and the [dependency rule](apps/web/README.md#dependency-rule) |
 | `npm run build` | The production build, including the strict template checks and the bundle budgets |
+| `npm run e2e` | The [end-to-end tests](apps/web/README.md#end-to-end-tests) in Chromium, against the real API and a scratch MySQL database |
 
-GitHub Actions runs all three on every pull request that changes `apps/web`
+GitHub Actions runs the first three on every pull request that changes `apps/web`
 (`.github/workflows/web.yml`). A second workflow (`api-client.yml`) checks that the
-generated API client matches the API.
+generated API client matches the API, and a third (`e2e.yml`) runs the end-to-end
+tests with a MySQL service.
 
 ### What to test
 
@@ -118,6 +120,8 @@ Every change should come with tests:
 * A service or controller change: unit specs next to the code.
 * A new or changed route: an e2e spec, including its error answers.
 * A web component, service or route: unit specs next to the code.
+* A change to the flow from the feed to a published comment: the web end-to-end
+  test (`apps/web/e2e`).
 * A migration: a migration spec (`src/database/*-migration.spec.ts`) and a
   MySQL spec that applies it through the real runner.
 * A bug fix: a regression test that fails without the fix.

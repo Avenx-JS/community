@@ -25,6 +25,8 @@ export type ApiFailure =
   /** `messages` are written for developers: use them to find the field, do not show them. */
   | { kind: 'validation'; messages: readonly string[] }
   | { kind: 'not-found' }
+  /** 413: the answer would be too large, such as a thread of more than 500 comments. */
+  | { kind: 'too-large' }
   | ({ kind: 'conflict' } & Refusal)
   /** `retryAfterSeconds` is null if the API did not say. */
   | { kind: 'rate-limited'; retryAfterSeconds: number | null }
@@ -76,6 +78,8 @@ function toFailure(response: HttpErrorResponse): ApiFailure {
       return { kind: 'not-found' };
     case 409:
       return { kind: 'conflict', ...readRefusal(body) };
+    case 413:
+      return { kind: 'too-large' };
     case 429:
       return {
         kind: 'rate-limited',

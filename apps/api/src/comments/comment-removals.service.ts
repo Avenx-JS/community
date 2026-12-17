@@ -166,7 +166,7 @@ export class CommentRemovalService {
       targetId: id,
     });
 
-    const flat = await this.comments.readFlat(connection, id);
+    const flat = await this.comments.readFlat(connection, id, actorId);
     const [state] = await connection.execute<
       (RowDataPacket & RemovalStateRow)[]
     >(
@@ -205,7 +205,7 @@ export class CommentRemovalService {
         targetType: 'comment',
         targetId: id,
       });
-      return this.comments.readFlat(connection, id);
+      return this.comments.readFlat(connection, id, actorId);
     });
   }
 

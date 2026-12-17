@@ -14,6 +14,7 @@ import { VotesService } from '../votes/votes.service';
 import { CommunitiesService } from './communities.service';
 import { CommunityModerationLogService } from './community-moderation-log.service';
 import { CommunityRuleAcceptanceService } from './community-rule-acceptance.service';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 // The four participation paths and their exemptions, run against one
 // in-memory database through the real services. community-1 ("gardening",
@@ -298,6 +299,10 @@ describe('Rule acceptance enforcement', () => {
       }
       if (sql.startsWith('SELECT COUNT(*) AS total FROM posts')) {
         return rows([{ total: db.posts.length }]);
+      }
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
       }
       if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
         return rows([]);

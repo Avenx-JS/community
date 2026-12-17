@@ -3,6 +3,11 @@
 
 export interface CommentPermalinkCommentResponse {
   author_id: string;
+
+  /**
+   * Null once the author's account is deleted.
+   */
+  author_username: string | null;
   content: string;
   created_at: string;
   edited_at: string | null;
@@ -17,6 +22,11 @@ export interface CommentPermalinkCommentResponse {
    * Who locked the comment. Also null on a locked comment once that moderator's account is deleted.
    */
   locked_by: string | null;
+
+  /**
+   * Caller-dependent: the authenticated caller’s own vote; null without one and for an anonymous caller.
+   */
+  own_vote: (-1 | 1) | null;
 
   /**
    * null for a top-level comment.

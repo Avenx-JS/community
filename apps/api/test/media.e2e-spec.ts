@@ -43,6 +43,7 @@ import {
 import { USER_PROFILE_SQL } from '../src/users/users.service';
 import { answerSavedFlags } from './fakes/saved-posts';
 import { answerVoteScores } from './fakes/vote-scores';
+import { answerContentNames } from './fakes/content-names';
 
 interface MediaRecord {
   id: string;
@@ -166,6 +167,10 @@ describe('Media (e2e)', () => {
     logged = jest.fn(() => Promise.resolve());
 
     const execute = (sql: string, values: unknown[] = []): unknown => {
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return names;
+      }
       const scores = answerVoteScores(sql, values);
       if (scores) return scores;
       const flags = answerSavedFlags(sql, values);

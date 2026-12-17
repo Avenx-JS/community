@@ -18,6 +18,7 @@ import {
   POSTING_COMMUNITY_SQL,
 } from './posts.service';
 import { RELEASE_POST_MEDIA_SQL } from '../media/media-sql';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 // Every community's rules count as accepted unless a test says otherwise.
 const acceptingRuleAcceptance = {
@@ -44,6 +45,10 @@ describe('PostsService', () => {
     // The pool and the transaction connection share one query log and one
     // result queue, so a test reads the same whichever of them a query uses.
     const execute = (sql: string, values: unknown[]) => {
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
+      }
       // The ban lookup is answered outside the queue: no ban here.
       if (sql.includes('FROM community_bans')) {
         return Promise.resolve([[], []] as [unknown, unknown]);
@@ -282,6 +287,10 @@ describe('PostsService.create notifications', () => {
         if (sql.startsWith('SELECT post_id FROM saved_posts')) {
           return Promise.resolve([[], []]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         // The ban lookup (CommunityBanPolicyService): no ban here.
         if (sql.includes('FROM community_bans')) {
           return Promise.resolve([[], []]);
@@ -310,12 +319,16 @@ describe('PostsService.create notifications', () => {
     const postId = result.id;
     expect(result).toEqual({
       ...createdPost,
+      author_username: 'name_of_author',
+      community_name: 'community_community-1',
+      community_nsfw: false,
       id: postId,
       created_at: '2026-10-30T08:00:00.000Z',
       edited_at: null,
       locked_at: null,
       locked_by: null,
       score: 0,
+      own_vote: null,
       saved: false,
       media: null,
       flair: null,
@@ -530,6 +543,10 @@ describe('PostsService.remove', () => {
         if (sql.startsWith('SELECT post_id FROM saved_posts')) {
           return Promise.resolve([[], []]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         // The ban lookup (CommunityBanPolicyService): no ban here.
         if (sql.includes('FROM community_bans')) {
           return Promise.resolve([[], []]);
@@ -661,6 +678,10 @@ describe('PostsService.findAll ordering', () => {
     rows = [];
     const pool = {
       execute: (sql: string, values: unknown[]) => {
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         queries.push({ sql, values });
         return Promise.resolve([
           sql.startsWith('SELECT COUNT(*)') ? [{ total: rows.length }] : rows,
@@ -918,6 +939,10 @@ function createPinStore() {
             : [],
           [],
         ];
+      }
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return names;
       }
       if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
         return [[], []];
@@ -1503,6 +1528,10 @@ describe('PostsService.update', () => {
             [],
           ]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
           return Promise.resolve([[{ target_id: values[1], score: 4 }], []]);
         }
@@ -1860,6 +1889,10 @@ describe('PostsService.lock and unlock', () => {
             [],
           ]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
           return Promise.resolve([[], []]);
         }
@@ -2114,6 +2147,10 @@ describe('PostsService moderative removal', () => {
           : [],
         [],
       ];
+    }
+    const names = answerContentNames(sql, values);
+    if (names) {
+      return names;
     }
     if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
       return [[], []];

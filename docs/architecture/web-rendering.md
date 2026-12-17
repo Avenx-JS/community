@@ -143,12 +143,12 @@ stay.
 
 ## Needed first
 
-**The API does not say enough about a post.** `GET /posts/:id` returns
+**The API did not say enough about a post.** `GET /posts/:id` returned only
 `community_id` and `author_id`, and no route finds a community or a user by ID. The
-server can therefore neither show the two names nor see that the community is NSFW:
-such a post has `nsfw: false` unless it is labelled itself, and it would be
-indexed. The post response needs the community's name and NSFW setting and the
-author's username.
+server could neither show the two names nor see that the community is NSFW. Since
+[#130](https://github.com/Avenx-JS/community/issues/130), every post response carries
+`author_username`, `community_name` and `community_nsfw`, and every comment
+`author_username`, so a post in an NSFW community can be kept out of the index.
 
 ## Effects on open issues
 

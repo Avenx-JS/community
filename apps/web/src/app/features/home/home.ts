@@ -1,12 +1,216 @@
-import { Component } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  resource,
+  viewChild,
+} from '@angular/core';
+import { Api } from '../../core/api/generated/api';
+import { feedFindFeed } from '../../core/api/generated/fn/posts/feed-find-feed';
+import { postsFindAll } from '../../core/api/generated/fn/posts/posts-find-all';
+import { Session } from '../../core/auth/session';
+import { describeError } from '../../core/errors/describe-error';
+import { restoreScroll } from '../../core/navigation/restore-scroll';
+import { EmptyState } from '../../shared/states/empty-state';
+import { ErrorState } from '../../shared/states/error-state';
+import { LoadingState } from '../../shared/states/loading-state';
+import { Choice, ChoiceLinks } from '../../shared/ui/choice-links';
+import { Pager } from '../../shared/ui/pager';
+import { Skeleton } from '../../shared/ui/skeleton';
+import { PostCard } from './post-card';
 
-// Placeholder until the feed takes over the start page.
+const PAGE_SIZE = 20;
+
+const SORTS = [
+  { label: 'New', value: 'new' },
+  { label: 'Hot', value: 'hot' },
+  { label: 'Top', value: 'top' },
+  { label: 'Rising', value: 'rising' },
+] as const satisfies readonly Choice[];
+
+const TIMES = [
+  { label: 'Hour', value: 'hour' },
+  { label: 'Day', value: 'day' },
+  { label: 'Week', value: 'week' },
+  { label: 'Month', value: 'month' },
+  { label: 'Year', value: 'year' },
+  { label: 'All time', value: 'all' },
+] as const satisfies readonly Choice[];
+
+const SOURCES = [
+  { label: 'Subscriptions', value: 'subscriptions' },
+  { label: 'Following', value: 'following' },
+  { label: 'All', value: 'all' },
+] as const satisfies readonly Choice[];
+
+type Value<T extends readonly Choice[]> = T[number]['value'];
+
+/**
+ * The start page: the feed of a signed-in user, the public posts for guests.
+ * Both have the same shape, so one list shows them. Everything that selects
+ * the posts is in the query, so a link opens the same list.
+ */
 @Component({
   selector: 'app-home',
+  imports: [ChoiceLinks, EmptyState, ErrorState, LoadingState, Pager, PostCard, Skeleton],
   template: `
-    <h1>Avenx.js Community</h1>
-    <p>The community platform is under construction.</p>
+    <h1 #headingRef>{{ heading() }}</h1>
+    <div class="controls">
+      @if (session.user()) {
+        <app-choice-links
+          label="Show"
+          param="source"
+          defaultValue="subscriptions"
+          [choices]="sources"
+          [current]="query().source"
+          [reset]="{ page: null }"
+        />
+      }
+      <app-choice-links
+        label="Sort"
+        param="sort"
+        defaultValue="new"
+        [choices]="sorts"
+        [current]="query().sort"
+        [reset]="{ page: null, time: null }"
+      />
+      @if (query().sort === 'top') {
+        <app-choice-links
+          label="From"
+          param="time"
+          defaultValue="all"
+          [choices]="times"
+          [current]="query().time"
+          [reset]="{ page: null }"
+        />
+      }
+    </div>
+
+    @if (posts.error(); as error) {
+      <app-error-state [error]="describe(error)" (retry)="posts.reload()" />
+    } @else if (posts.hasValue()) {
+      @let list = posts.value();
+      @if (list.items.length === 0) {
+        <app-empty-state [message]="emptyMessage()" />
+      } @else {
+        <ol class="posts" aria-label="Posts">
+          @for (post of list.items; track post.id) {
+            <li><app-post-card [post]="post" /></li>
+          }
+        </ol>
+      }
+      <app-pager [page]="query().page" [total]="list.total" [size]="pageSize" />
+    } @else {
+      <app-loading-state label="Loading posts…">
+        @for (row of [1, 2, 3]; track row) {
+          <app-skeleton [lines]="3" />
+        }
+      </app-loading-state>
+    }
   `,
   host: { class: 'stack' },
+  styles: `
+    :host {
+      display: block;
+      max-inline-size: 48rem;
+      margin-inline: auto;
+    }
+    .controls {
+      display: grid;
+      gap: var(--space-2);
+    }
+    .posts {
+      display: grid;
+      gap: var(--space-4);
+      padding: 0;
+      list-style: none;
+    }
+  `,
 })
-export class Home {}
+export class Home {
+  private readonly api = inject(Api);
+  protected readonly session = inject(Session);
+  protected readonly describe = describeError;
+  protected readonly sorts = SORTS;
+  protected readonly times = TIMES;
+  protected readonly sources = SOURCES;
+  protected readonly pageSize = PAGE_SIZE;
+
+  // From the query; anything unknown counts as the default.
+  readonly sort = input<string>();
+  readonly time = input<string>();
+  readonly source = input<string>();
+  readonly page = input<string>();
+
+  protected readonly query = computed(() => {
+    const sort = pick(SORTS, this.sort(), 'new');
+    const page = Number(this.page());
+    return {
+      sort,
+      // The API takes a time with sort=top only.
+      time: pick(TIMES, sort === 'top' ? this.time() : undefined, 'all'),
+      source: pick(SOURCES, this.source(), 'subscriptions'),
+      page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
+    };
+  });
+
+  // Waits until it is known who is signed in, and loads again when that changes.
+  protected readonly posts = resource({
+    params: () =>
+      this.session.settled()
+        ? { ...this.query(), user: this.session.user()?.id ?? null }
+        : undefined,
+    loader: ({ params: { user, sort, time, source, page } }) => {
+      const query = { sort, page, limit: PAGE_SIZE, ...(sort === 'top' ? { time } : {}) };
+      return user
+        ? this.api.invoke(feedFindFeed, { ...query, source })
+        : this.api.invoke(postsFindAll, query);
+    },
+  });
+
+  protected readonly heading = computed(() => (this.session.user() ? 'Your feed' : 'Posts'));
+
+  protected readonly emptyMessage = computed(() => {
+    if (this.query().page > 1) {
+      return 'There are no more posts.';
+    }
+    if (!this.session.user()) {
+      return 'No posts yet.';
+    }
+    return {
+      subscriptions: 'No posts from the communities you subscribe to.',
+      following: 'No posts from the people you follow.',
+      all: 'No posts from your communities or the people you follow.',
+    }[this.query().source];
+  });
+
+  private readonly headingElement = viewChild.required<ElementRef<HTMLElement>>('headingRef');
+
+  constructor() {
+    restoreScroll(() => this.posts.hasValue());
+
+    // The link to the next page disappears while it loads, and would take
+    // the focus with it.
+    let shownPage: number | null = null;
+    effect(() => {
+      const { page } = this.query();
+      if (shownPage !== null && shownPage !== page) {
+        const heading = this.headingElement().nativeElement;
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+      shownPage = page;
+    });
+  }
+}
+
+function pick<T extends readonly Choice[]>(
+  choices: T,
+  value: string | undefined,
+  fallback: Value<T>,
+): Value<T> {
+  return choices.find((choice) => choice.value === value)?.value ?? fallback;
+}

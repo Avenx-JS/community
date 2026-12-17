@@ -7,8 +7,16 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  // core/api/generated: written by "npm run api:generate".
-  globalIgnores(['dist/', '.angular/', 'coverage/', 'src/app/core/api/generated/']),
+  // core/api/generated: written by "npm run api:generate"; e2e/results and
+  // e2e/report: written by "npm run e2e".
+  globalIgnores([
+    'dist/',
+    '.angular/',
+    'coverage/',
+    'src/app/core/api/generated/',
+    'e2e/results/',
+    'e2e/report/',
+  ]),
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },
   },

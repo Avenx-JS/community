@@ -36,6 +36,14 @@ describe('describeError', () => {
     expect(JSON.stringify(described)).not.toContain('SECRET');
   });
 
+  it.each([
+    ['community_banned', 'You are banned from this community.'],
+    ['user_blocked', 'This is not possible because one of you has blocked the other.'],
+    ['something_new', 'You are not allowed to do this.'],
+  ])('explains the refusal %s', (reason, message) => {
+    expect(describeFailure({ kind: 'forbidden', reason, details: {} }).message).toBe(message);
+  });
+
   it('offers a retry only where it can help', () => {
     expect(describeFailure({ kind: 'network' }).canRetry).toBe(true);
     expect(describeFailure({ kind: 'server' }).canRetry).toBe(true);

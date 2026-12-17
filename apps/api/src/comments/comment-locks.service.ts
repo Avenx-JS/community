@@ -64,7 +64,7 @@ export class CommentLocksService {
           targetId: id,
         });
       }
-      return this.comments.readFlat(connection, id);
+      return this.comments.readFlat(connection, id, actorId);
     });
   }
 

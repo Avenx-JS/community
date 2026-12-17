@@ -57,7 +57,13 @@ import {
   NEW_POST_RISING_RANK_SQL,
   RISING_WINDOW_HOURS,
 } from '../common/content-ranking';
+import { loadOwnVotes, type OwnVote } from '../votes/own-votes';
 import { loadVoteScores } from '../votes/vote-scores';
+import {
+  loadAuthorUsernames,
+  loadCommunityLabels,
+  type CommunityLabel,
+} from '../common/content-names';
 import { loadSavedFlags } from './saved-flags';
 import {
   ADMIN_REMOVAL_LOCKED,
@@ -184,7 +190,12 @@ export interface PostDto {
   content: string | null;
   type: 'text' | 'link' | 'media';
   author_id: string;
+  // Null once the author's account is deleted.
+  author_username: string | null;
   community_id: string;
+  community_name: string;
+  // Not the label of this post (nsfw below), but of everything in there.
+  community_nsfw: boolean;
   created_at: string;
   pinned_at: string | null;
   // NULL on a pinned post once the pinning moderator's account is deleted.
@@ -197,6 +208,8 @@ export interface PostDto {
   locked_by: string | null;
   // Sum of all vote values; 0 without votes.
   score: number;
+  // Caller-dependent: the viewer's own vote; null without one.
+  own_vote: OwnVote | null;
   // Caller-dependent: whether the viewer saved the post; false when anonymous.
   saved: boolean;
   // A media post's file; null on every other post.
@@ -709,9 +722,13 @@ export class PostsService {
         excerpt: post.content ?? undefined,
       });
 
+      // A new post has no votes, saves or flair yet.
+      const dto = toPostDto(post, {
+        ...(await loadPostNames(connection, [post])),
+        media: media ? toMediaDto(media) : null,
+      });
       await connection.commit();
-      // A new post has no votes yet.
-      return toPostDto(post, 0, false, media ? toMediaDto(media) : null);
+      return dto;
     } catch (error) {
       if (transactionStarted) {
         await connection.rollback();
@@ -1412,33 +1429,75 @@ export async function toPostDtos(
     executor,
     posts.map((post) => post.flair_id),
   );
+  const ownVotes = await loadOwnVotes(executor, 'post', viewerId, ids);
+  const names = await loadPostNames(executor, posts);
   return posts.map((post) =>
-    toPostDto(
-      post,
-      scores.get(post.id) ?? 0,
-      saved ? saved.has(post.id) : (knownSaved ?? false),
-      (post.media_id && media.get(post.media_id)) || null,
-      (post.flair_id && flairs.get(post.flair_id)) || null,
-    ),
+    toPostDto(post, {
+      ...names,
+      score: scores.get(post.id),
+      ownVote: ownVotes.get(post.id),
+      saved: saved ? saved.has(post.id) : knownSaved,
+      media: post.media_id ? media.get(post.media_id) : null,
+      flair: post.flair_id ? flairs.get(post.flair_id) : null,
+    }),
   );
+}
+
+interface PostNames {
+  usernames: Map<string, string>;
+  communities: Map<string, CommunityLabel>;
+}
+
+async function loadPostNames(
+  executor: Pick<Pool | PoolConnection, 'execute'>,
+  posts: PostRow[],
+): Promise<PostNames> {
+  return {
+    usernames: await loadAuthorUsernames(
+      executor,
+      posts.map((post) => post.author_id),
+    ),
+    communities: await loadCommunityLabels(
+      executor,
+      posts.map((post) => post.community_id),
+    ),
+  };
 }
 
 // The one post DTO: PostsService and the author feed (GET
 // /users/:username/posts) both render rows selected with POST_COLUMNS.
-export function toPostDto(
+function toPostDto(
   post: PostRow,
-  score: number,
-  saved: boolean,
-  media: MediaDto | null = null,
-  flair: AssignedFlairDto | null = null,
+  {
+    usernames,
+    communities,
+    score = 0,
+    ownVote = null,
+    saved = false,
+    media = null,
+    flair = null,
+  }: PostNames & {
+    score?: number;
+    ownVote?: OwnVote | null;
+    saved?: boolean;
+    media?: MediaDto | null;
+    flair?: AssignedFlairDto | null;
+  },
 ): PostDto {
+  const community = communities.get(post.community_id);
+  if (!community) {
+    throw new Error(`Community of post ${post.id} could not be retrieved`);
+  }
   return {
     id: post.id,
     title: post.title,
     content: post.content,
     type: post.type,
     author_id: post.author_id,
+    author_username: usernames.get(post.author_id) ?? null,
     community_id: post.community_id,
+    community_name: community.name,
+    community_nsfw: community.nsfw,
     created_at: new Date(post.created_at).toISOString(),
     pinned_at: post.pinned_at ? new Date(post.pinned_at).toISOString() : null,
     pinned_by: post.pinned_by ?? null,
@@ -1446,6 +1505,7 @@ export function toPostDto(
     locked_at: post.locked_at ? new Date(post.locked_at).toISOString() : null,
     locked_by: post.locked_by ?? null,
     score,
+    own_vote: ownVote,
     saved,
     media,
     flair,

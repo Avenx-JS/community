@@ -94,6 +94,7 @@ describe('API errors', () => {
       { kind: 'validation', messages: ['Invalid post ID'] },
     ],
     ['not found', 404, standard(404, 'Post not found'), { kind: 'not-found' }],
+    ['too large', 413, standard(413, 'Comment threads are limited'), { kind: 'too-large' }],
     ['gone', 410, standard(410, 'No longer available'), { kind: 'not-found' }],
     [
       'conflict',

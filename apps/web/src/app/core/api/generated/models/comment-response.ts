@@ -4,6 +4,11 @@
 import { CommentTombstoneResponse } from '../models/comment-tombstone-response';
 export interface CommentResponse {
   author_id: string;
+
+  /**
+   * Null once the author's account is deleted.
+   */
+  author_username: string | null;
   content: string;
   created_at: string;
 
@@ -22,6 +27,11 @@ export interface CommentResponse {
    * Who locked the comment. Also null on a locked comment once that moderator's account is deleted.
    */
   locked_by: string | null;
+
+  /**
+   * Caller-dependent: the authenticated caller’s own vote; null without one and for an anonymous caller.
+   */
+  own_vote: (-1 | 1) | null;
   parent_id: string | null;
   post_id: string;
 

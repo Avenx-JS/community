@@ -97,3 +97,13 @@ img {
   max-inline-size: 28rem;
   margin-inline: auto;
 }
+
+// Read by screen readers only, such as the unit after a number.
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

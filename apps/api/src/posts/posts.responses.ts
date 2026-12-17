@@ -34,8 +34,25 @@ export class PostResponse implements PostDto {
   @ApiProperty()
   author_id!: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "Null once the author's account is deleted.",
+  })
+  author_username!: string | null;
+
   @ApiProperty()
   community_id!: string;
+
+  @ApiProperty()
+  community_name!: string;
+
+  @ApiProperty({
+    description:
+      'The whole community is not safe for work; treat the post like one ' +
+      'with nsfw set.',
+  })
+  community_nsfw!: boolean;
 
   @ApiProperty({ format: 'date-time' })
   created_at!: string;
@@ -92,6 +109,16 @@ export class PostResponse implements PostDto {
     description: 'Sum of all vote values on the post; 0 without votes.',
   })
   score!: number;
+
+  @ApiProperty({
+    enum: [-1, 1],
+    type: 'integer',
+    nullable: true,
+    description:
+      'Caller-dependent: the authenticated caller\u2019s own vote; null ' +
+      'without one and for an anonymous caller.',
+  })
+  own_vote!: -1 | 1 | null;
 
   @ApiProperty({
     description:
