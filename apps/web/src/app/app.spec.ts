@@ -1,4 +1,4 @@
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
@@ -27,6 +27,11 @@ describe('App', () => {
     });
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl(url);
+    // The home page lists posts: an empty list, or whenStable would wait for it.
+    await new Promise((resolve) => setTimeout(resolve));
+    for (const request of TestBed.inject(HttpTestingController).match(() => true)) {
+      request.flush({ items: [], total: 0, page: 1, limit: 20, sort: 'new' });
+    }
     await fixture.whenStable();
     return fixture.nativeElement as HTMLElement;
   }
@@ -75,7 +80,7 @@ describe('App', () => {
   it('shows the home page at /', async () => {
     const page = await open('/');
 
-    expect(page.querySelector('h1')?.textContent).toBe('Avenx.js Community');
+    expect(page.querySelector('h1')?.textContent).toBe('Posts');
     expect(TestBed.inject(Title).getTitle()).toBe('Avenx.js Community');
   });
 

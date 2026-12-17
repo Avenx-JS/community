@@ -51,6 +51,7 @@ import { POST_COLUMNS } from '../src/posts/posts.service';
 import { APPLY_DEFAULT_COMMUNITY_NOTIFICATIONS_SQL } from '../src/users/user-preferences.service';
 import { answerSavedFlags } from './fakes/saved-posts';
 import { answerVoteScores } from './fakes/vote-scores';
+import { answerContentNames } from './fakes/content-names';
 
 // Migration 038 end to end, over a fake database that keeps the state the
 // new statements read and write: a private community, its members and
@@ -136,6 +137,10 @@ describe('Community settings (e2e)', () => {
     const run = (sql: string, values: unknown[]): [unknown, unknown] => {
       const rows = (value: unknown): [unknown, unknown] => [value, []];
       const flat = sql.replace(/\s+/g, ' ').trim();
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return names;
+      }
       const score = answerVoteScores(sql, values);
       if (score) return score;
       const saved = answerSavedFlags(sql, values);

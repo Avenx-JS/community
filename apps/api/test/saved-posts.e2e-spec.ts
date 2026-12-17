@@ -18,6 +18,7 @@ import {
 } from '../src/posts/saved-posts.service';
 import { answerSavedFlags, type FakeSave } from './fakes/saved-posts';
 import { answerVoteScores } from './fakes/vote-scores';
+import { answerContentNames } from './fakes/content-names';
 
 interface FakePost {
   id: string;
@@ -104,6 +105,10 @@ describe('Saved posts (e2e)', () => {
 
     const execute = (sql: string, values: unknown[]) => {
       queryCalls.push({ sql, values });
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
+      }
       const scores = answerVoteScores(sql, values);
       if (scores) {
         return Promise.resolve(scores);
@@ -374,7 +379,10 @@ describe('Saved posts (e2e)', () => {
           content: 'Body',
           type: 'text',
           author_id: 'author',
+          author_username: 'name_of_author',
           community_id: 'community-1',
+          community_name: 'community_community-1',
+          community_nsfw: false,
           created_at: '2026-10-01T08:00:00.000Z',
           pinned_at: null,
           pinned_by: null,
@@ -382,6 +390,7 @@ describe('Saved posts (e2e)', () => {
           locked_at: null,
           locked_by: null,
           score: 0,
+          own_vote: null,
           saved: true,
           media: null,
           flair: null,

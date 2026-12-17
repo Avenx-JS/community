@@ -11,6 +11,7 @@ import {
   UNSAVE_POST_SQL,
   savedPostsSql,
 } from './saved-posts.service';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 describe('SavedPostsService', () => {
   let service: SavedPostsService;
@@ -22,6 +23,10 @@ describe('SavedPostsService', () => {
     results = [];
     const pool = {
       execute: (sql: string, values: unknown[]) => {
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         queries.push({ sql, values });
         return Promise.resolve([results.shift() ?? [], []]);
       },

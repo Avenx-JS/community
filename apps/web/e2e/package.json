@@ -1,0 +1,4 @@
+{
+  "//": "The end-to-end code is ES modules, for Playwright and for node.",
+  "type": "module"
+}

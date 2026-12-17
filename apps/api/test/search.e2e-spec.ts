@@ -10,6 +10,7 @@ import { AuthRateLimitService } from '../src/auth/auth-rate-limit.service';
 import { AuthService, MYSQL_POOL } from '../src/auth/auth.service';
 import { ApiRateLimitInterceptor } from '../src/common/api-rate-limit.interceptor';
 import { SafeApiExceptionFilter } from '../src/common/safe-api-exception.filter';
+import { answerContentNames } from './fakes/content-names';
 
 interface UserRow {
   id: string;
@@ -402,6 +403,10 @@ function makePool() {
     pool: {
       execute: (sql: string, values: unknown[] = []) => {
         calls.push({ sql, values });
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         try {
           return Promise.resolve([answer(sql, values), []]);
         } catch (error) {
@@ -497,7 +502,10 @@ describe('Search (e2e)', () => {
           'content',
           'type',
           'author_id',
+          'author_username',
           'community_id',
+          'community_name',
+          'community_nsfw',
           'created_at',
           'pinned_at',
           'pinned_by',
@@ -505,6 +513,7 @@ describe('Search (e2e)', () => {
           'locked_at',
           'locked_by',
           'score',
+          'own_vote',
           'saved',
           'media',
           'flair',

@@ -42,3 +42,7 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# End-to-end tests (npm run e2e)
+/e2e/results
+/e2e/report

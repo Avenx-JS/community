@@ -5,7 +5,18 @@ import { AssignedFlairResponse } from '../models/assigned-flair-response';
 import { MediaResponse } from '../models/media-response';
 export interface PostResponse {
   author_id: string;
+
+  /**
+   * Null once the author's account is deleted.
+   */
+  author_username: string | null;
   community_id: string;
+  community_name: string;
+
+  /**
+   * The whole community is not safe for work; treat the post like one with nsfw set.
+   */
+  community_nsfw: boolean;
 
   /**
    * Text body, or the URL for link and media posts.
@@ -45,6 +56,11 @@ export interface PostResponse {
    * Labelled not safe for work (PUT /posts/{id}/nsfw); clients blur it.
    */
   nsfw: boolean;
+
+  /**
+   * Caller-dependent: the authenticated caller’s own vote; null without one and for an anonymous caller.
+   */
+  own_vote: (-1 | 1) | null;
 
   /**
    * When a community moderator pinned the post; null when not pinned. Orders the pinned posts at the top of the post's community listing.

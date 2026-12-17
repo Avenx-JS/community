@@ -8,6 +8,7 @@ import { MYSQL_POOL } from '../auth/auth.service';
 import { CommunityModerationLogService } from '../communities/community-moderation-log.service';
 import { CommentLocksService } from './comment-locks.service';
 import { CommentsService } from './comments.service';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 describe('CommentLocksService', () => {
   type StoredComment = {
@@ -77,6 +78,10 @@ describe('CommentLocksService', () => {
           };
           return Promise.resolve([{ affectedRows: 1 }, []]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         return Promise.reject(new Error(`Unexpected SQL: ${sql}`));
       },
     };
@@ -138,7 +143,7 @@ describe('CommentLocksService', () => {
         targetType: 'comment',
         targetId: 'comment-1',
       });
-      expect(readFlat).toHaveBeenCalledWith(connection, 'comment-1');
+      expect(readFlat).toHaveBeenCalledWith(connection, 'comment-1', actor);
       expect(result).toEqual({
         id: 'comment-1',
         locked_at: clock.toISOString(),

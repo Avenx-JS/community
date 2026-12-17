@@ -11,6 +11,7 @@ import { ApiRateLimitInterceptor } from '../src/common/api-rate-limit.intercepto
 import { LISTED_COMMUNITY_ID_SQL } from '../src/communities/communities.service';
 import { answerVoteScores } from './fakes/vote-scores';
 import { answerSavedFlags } from './fakes/saved-posts';
+import { answerContentNames } from './fakes/content-names';
 
 interface TestCommunity {
   id: string;
@@ -109,6 +110,10 @@ describe('GET /communities/:name/posts (e2e)', () => {
       if (savedAnswer) {
         return Promise.resolve(savedAnswer);
       }
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
+      }
       const scoreAnswer = answerVoteScores(sql, values);
       if (scoreAnswer) {
         return Promise.resolve(scoreAnswer);
@@ -203,7 +208,10 @@ describe('GET /communities/:name/posts (e2e)', () => {
     expect(Object.keys(body.items[0]).sort()).toEqual(
       [
         'author_id',
+        'author_username',
         'community_id',
+        'community_name',
+        'community_nsfw',
         'content',
         'created_at',
         'id',
@@ -213,6 +221,7 @@ describe('GET /communities/:name/posts (e2e)', () => {
         'locked_at',
         'locked_by',
         'score',
+        'own_vote',
         'saved',
         'media',
         'flair',

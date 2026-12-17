@@ -12,6 +12,7 @@ import {
   userCommentsSql,
   userPostsSql,
 } from './user-activity.service';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 describe('UserActivityService', () => {
   let queries: Array<{ sql: string; values: unknown[] }>;
@@ -26,6 +27,10 @@ describe('UserActivityService', () => {
     ]);
     const pool = {
       execute: (sql: string, values: unknown[]) => {
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         queries.push({ sql, values });
         if (sql.startsWith('SELECT COUNT(*)')) {
           return Promise.resolve([results.get(sql) ?? [{ total: 0 }], []]);
@@ -130,7 +135,10 @@ describe('UserActivityService', () => {
           content: 'World',
           type: 'text',
           author_id: 'user-7',
+          author_username: 'name_of_user-7',
           community_id: 'c1',
+          community_name: 'community_c1',
+          community_nsfw: false,
           created_at: '2026-10-22T08:00:00.000Z',
           pinned_at: null,
           pinned_by: null,
@@ -138,6 +146,7 @@ describe('UserActivityService', () => {
           locked_at: null,
           locked_by: null,
           score: 0,
+          own_vote: null,
           saved: false,
           media: null,
           flair: null,

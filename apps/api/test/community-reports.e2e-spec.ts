@@ -19,6 +19,7 @@ import {
 import type { ModQueueSort } from '../src/reports/dto/community-reports.dto';
 import { answerSavedFlags } from './fakes/saved-posts';
 import { answerVoteScores } from './fakes/vote-scores';
+import { answerContentNames } from './fakes/content-names';
 
 interface Report {
   id: string;
@@ -131,6 +132,10 @@ describe('Community report review (e2e)', () => {
     const sorts: ModQueueSort[] = ['oldest', 'newest', 'most_reported'];
 
     const execute = (sql: string, values: unknown[] = []): unknown => {
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return names;
+      }
       const scores = answerVoteScores(sql, values);
       if (scores) return scores;
       const flags = answerSavedFlags(sql, values);

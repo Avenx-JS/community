@@ -2434,10 +2434,10 @@ a deleted row. A second deletion with the old token is `401`; the `404` is only
 reachable by two concurrent requests.
 
 **Rendering retained content.** Posts and comments keep their `author_id`, so a
-client resolving the author sees the `deleted_<id>` placeholder. The API
-returns the placeholder unchanged and does not invent a display string. Clients
-should recognise the `deleted_` prefix followed by a UUID and show "deleted
-user". No registrable username has that shape.
+client still sees which content is by the same author. Their `author_username` is
+`null`; clients show "deleted user". Where an older response returns the stored
+name, it is the `deleted_<id>` placeholder, unchanged. No registrable username
+has that shape.
 
 **Restricted accounts cannot delete themselves.** The route is not
 `@AllowRestricted()`, so a suspended or banned account gets `403` with the
@@ -5541,7 +5541,10 @@ Post responses use this DTO:
   "content": "Post body",
   "type": "text",
   "author_id": "user-id",
+  "author_username": "sam",
   "community_id": "community-id",
+  "community_name": "gardening",
+  "community_nsfw": false,
   "created_at": "2026-10-22T08:00:00.000Z",
   "pinned_at": null,
   "pinned_by": null,
@@ -5549,6 +5552,7 @@ Post responses use this DTO:
   "locked_at": null,
   "locked_by": null,
   "score": 3,
+  "own_vote": 1,
   "saved": false,
   "media": null
 }
@@ -5565,6 +5569,13 @@ effective edit (see [Editing posts and comments](#editing-posts-and-comments)).
 [Scores on content](#scores-on-content)). `saved` is caller-dependent: `true`
 only when the authenticated caller has saved the post, `false` otherwise and
 always `false` for an anonymous caller (see [Saved posts](#saved-posts)).
+
+**Names beside the ids.** No public route finds a user or a community by ID, so
+posts and comments carry the names a client shows: `author_username`, and on posts
+`community_name` and `community_nsfw`. `author_username` is `null` once the
+account is deleted. `community_nsfw` is the setting of the whole community and
+independent of `nsfw`, the label of this post; a client blurs the post when either
+is `true`. Each is read with one statement per page (`src/common/content-names.ts`).
 
 ### Sorting and ranking
 
@@ -6271,9 +6282,8 @@ listing indexes that pair the filter with the sort order are separate work.
 `GET /posts/:postId/comments` is public and returns
 `{ "post_id", "comments" }`. Comments are nested recursively through `replies`;
 each comment contains its `id`, `post_id`, `author_id`, `parent_id`, `content`,
-`created_at`, `edited_at`, `locked_at`, `locked_by`, `score` (see
-[Scores on content](#scores-on-content)) and
-`replies`. The roots and the siblings at every depth are ordered by `sort`
+`author_username`, `created_at`, `edited_at`, `locked_at`, `locked_by`, `score` and
+`own_vote` (see [Scores on content](#scores-on-content)) and `replies`. The roots and the siblings at every depth are ordered by `sort`
 (see [Comment sorts](#comment-sorts)), chronologically by default
 (`created_at` ascending, then `id` ascending), making the thread order stable.
 `sort` is the route's only query property; any other, `page` included, is
@@ -6320,13 +6330,15 @@ Each item is:
   "post_id": "post-id",
   "parent_id": "parent-comment-id",
   "author_id": "user-id",
+  "author_username": "sam",
   "content": "Text",
   "created_at": "2026-10-22T08:00:00.000Z",
   "edited_at": null,
   "locked_at": null,
   "locked_by": null,
   "reply_count": 3,
-  "score": 5
+  "score": 5,
+  "own_vote": null
 }
 ```
 
@@ -6584,7 +6596,13 @@ Every post and comment response carries `score`, the sum of all vote values,
 `GET /communities/:name/posts`, `GET /users/:username/posts`, pin, create), the
 thread's `CommentResponse`, the flat `CommentReplyResponse` and
 `UserCommentResponse`. Score is public; it belongs on the content, and the
-authenticated `GET …/vote` exists only for the caller's own `value`.
+authenticated `GET …/vote` reads the score and the caller's own `value` of one item.
+
+`PostResponse`, `CommentResponse` and `CommentReplyResponse` also carry `own_vote`:
+the caller's own vote (`1` or `-1`), `null` without one and always `null` for an
+anonymous caller. Like `saved` it is bound to the caller and read with one statement
+per page (`loadOwnVotes` in `src/votes/own-votes.ts`), so that a client need not ask
+for every item of a listing.
 
 Scores are loaded per page, never per row: after the page is selected, one
 statement aggregates the page's ids

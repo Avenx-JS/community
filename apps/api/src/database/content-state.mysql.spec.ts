@@ -17,7 +17,7 @@ import { visibleCommunitySql } from '../common/community-visibility';
 import {
   POST_COLUMNS,
   PostsService,
-  toPostDto,
+  toPostDtos,
   type PostRow,
 } from '../posts/posts.service';
 import {
@@ -223,8 +223,8 @@ integration('post and comment content state (MySQL)', () => {
       `SELECT COUNT(*) AS total FROM posts${where}`,
     );
     return {
-      // No votes and an anonymous reader: score 0, saved false.
-      items: items.map((item) => toPostDto(item, 0, false)),
+      // An anonymous reader.
+      items: await toPostDtos(pool, items),
       page: 1,
       limit: 100,
       total: counts[0].total,

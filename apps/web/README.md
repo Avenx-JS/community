@@ -15,6 +15,7 @@ Run them from `apps/web`, after `npm install`.
 | `npm test` | Unit tests; watches for changes in a terminal |
 | `npm test -- --watch=false` | Unit tests, one run |
 | `npm run lint` | ESLint with Prettier; `npm run lint -- --fix` fixes what it can |
+| `npm run e2e` | The [end-to-end tests](#end-to-end-tests) in a browser; needs a MySQL server |
 | `npm run api:generate` | Regenerates the [API client](#the-generated-client); needs `npm install` in `apps/api`, but no database |
 
 ## Talking to the API
@@ -164,6 +165,13 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
 - A feature adds its navigation entry in `layout/header.ts`, together with its first
   page.
 - Every page works from a width of 320 px.
+- What a page shows by choice (sort, source, page) lives in the query parameters,
+  which reach the page as inputs (`withComponentInputBinding`). Reload, a shared
+  link and Back then show the same view. `<app-choice-links>` and `<app-pager>`
+  write them; the page treats an unknown value as the default.
+- What users wrote is rendered by interpolation, as text: never `[innerHTML]`. A
+  link from a user opens only if it starts with `http://` or `https://`, with
+  `rel="nofollow ugc noopener noreferrer"`.
 
 ### Shared components
 
@@ -175,6 +183,12 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
 | `<app-avatar>` | The picture of a user or community; `MediaUrls` (`core/api`) gives the address |
 | `<app-loading-state>` with `<app-skeleton>` inside | Content that is loading |
 | `<app-empty-state>`, `<app-error-state>` | An empty list; a failure |
+| `<app-badge>` | A short label; `tone` is `neutral`, `danger` or `warning` |
+| `<app-byline>` | Author and time of a post or comment; "deleted user" without an author |
+| `<app-post-labels>` | The badges of a post (removed, NSFW, spoiler, pinned, locked, flair); `isCovered()` says whether its content stays hidden until asked for |
+| `<app-choice-links>` | Links that set one query parameter, the current one marked |
+| `<app-pager>` | Previous and next page, on the `page` query parameter |
+| `<app-vote-buttons>` (`core/votes`) | Up- and downvotes on a post or comment: shown at once, taken back if the API refuses |
 
 `inject(Toasts).show('Post saved.')` (`core/toasts`) confirms something briefly. Errors
 belong next to the action instead, where they stay.
@@ -191,6 +205,38 @@ browser. Until then, write code that could run on a server: no `window`,
 
 [Rendering of the web client](../../docs/architecture/web-rendering.md) has the
 reasons, the list of pages and the rules for private and removed content.
+
+## End-to-end tests
+
+`npm run e2e` runs [Playwright](https://playwright.dev/) in Chromium against the
+real API and a MySQL database: from reading as a guest to a published comment
+(`e2e/flow.e2e.ts`). Playwright starts both servers itself, keeps a trace and a
+screenshot of every failure, and runs the same way locally and in CI
+(`.github/workflows/e2e.yml`, on every pull request that changes `apps/web`,
+`apps/api` or `data`).
+
+It needs `npm install` in `apps/api` as well, `npx playwright install chromium` once,
+and a MySQL 8 server whose user may create and drop databases, given as for the API:
+`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER` and `MYSQL_PASSWORD` (default
+`root` without a password on `127.0.0.1:3306`). A run:
+
+1. builds the API and rebuilds the database `community_e2e` from
+   `data/community.sql` and the migrations (`e2e/support/prepare-database.ts`).
+   Another name can be set with `E2E_MYSQL_DATABASE`; it must end in `_e2e`,
+   because the run drops it;
+2. starts the API on port 3100 and `ng serve` on port 4300, which proxies `/api`
+   there (`e2e/proxy.conf.json`), so that both run beside the development servers;
+3. creates two accounts, a community, a post and a comment through the API
+   (`e2e/support/seed.ts`). Only the email confirmation is set in the database;
+4. runs the tests one after another: they share the database.
+
+The API runs as configured for production, except for what `e2e/playwright.config.ts`
+sets: no Redis, cookies over HTTP, and no 30-second wait between two comments.
+Failures leave their report in `e2e/report` and `e2e/results`; CI keeps both as
+the `e2e-report` artifact. `npx playwright show-trace <trace.zip>` replays one.
+
+Find elements as a user would, by role, label and text, not by CSS classes. The
+end-to-end test covers one flow across pages; everything else belongs in unit specs.
 
 ## Structure
 

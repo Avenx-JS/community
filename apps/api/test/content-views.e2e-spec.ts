@@ -54,6 +54,7 @@ import {
 } from '../src/posts/vote-history.service';
 import { answerSavedFlags } from './fakes/saved-posts';
 import { answerVoteScores } from './fakes/vote-scores';
+import { answerContentNames } from './fakes/content-names';
 
 interface Post {
   id: string;
@@ -149,6 +150,10 @@ describe('Labels, own views and revisions (e2e)', () => {
     const run = (sql: string, values: unknown[]): [unknown, unknown] => {
       const rows = (value: unknown): [unknown, unknown] => [value, []];
       const flat = sql.replace(/\s+/g, ' ').trim();
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return names;
+      }
       const score = answerVoteScores(sql, values);
       if (score) return score;
       const saved = answerSavedFlags(sql, values);

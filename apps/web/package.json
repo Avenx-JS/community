@@ -8,7 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "eslint . --max-warnings 0",
-    "api:generate": "npm --prefix ../api run openapi && ng-openapi-gen"
+    "api:generate": "npm --prefix ../api run openapi && ng-openapi-gen",
+    "e2e": "playwright test -c e2e"
   },
   "private": true,
   "packageManager": "npm@11.6.2",
@@ -27,6 +28,8 @@
     "@angular/cli": "^21.2.33",
     "@angular/compiler-cli": "^21.2.27",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
     "angular-eslint": "^21.4.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",

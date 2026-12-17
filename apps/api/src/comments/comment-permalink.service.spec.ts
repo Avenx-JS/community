@@ -13,6 +13,7 @@ import {
   PERMALINK_COMMENT_SQL,
   THREAD_POST_SQL,
 } from './comments.service';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 interface Row {
   id: string;
@@ -91,6 +92,10 @@ function harness(
         [],
       ]);
     }
+    const names = answerContentNames(sql, values);
+    if (names) {
+      return Promise.resolve(names);
+    }
     if (sql.startsWith('SELECT target_id, SUM(value)')) {
       return Promise.resolve([[{ target_id: rows[0]?.id, score: '4' }], []]);
     }
@@ -127,6 +132,7 @@ describe('GET /comments/:id', () => {
         post_id: 'p-1',
         parent_id: null,
         author_id: 'author-of-c-1',
+        author_username: 'name_of_author-of-c-1',
         content: 'content of c-1',
         created_at: '2026-11-10T12:00:00.000Z',
         edited_at: null,
@@ -134,6 +140,7 @@ describe('GET /comments/:id', () => {
         locked_by: null,
         reply_count: 1,
         score: 4,
+        own_vote: null,
       },
       ancestors: [],
     });

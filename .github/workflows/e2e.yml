@@ -1,0 +1,80 @@
+name: End-to-end
+
+# The web client against the real API and MySQL, in a browser (apps/web/e2e).
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/api/**'
+      - 'data/**'
+      - '.github/workflows/e2e.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/api/**'
+      - 'data/**'
+      - '.github/workflows/e2e.yml'
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running check. Runs on main finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: Feed, post and comments in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          # A throwaway server for this job only.
+          MYSQL_ROOT_PASSWORD: e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pe2e"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      NG_CLI_ANALYTICS: 'false'
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: '3306'
+      MYSQL_USER: root
+      MYSQL_PASSWORD: e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          # Same version as in web.yml.
+          node-version: 24.13.0
+          cache: npm
+          cache-dependency-path: apps/*/package-lock.json
+      - run: npm ci
+        working-directory: apps/api
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Type-check the end-to-end code
+        run: npx tsc -p e2e
+      - run: npm run e2e
+      - name: Keep the report, traces and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            apps/web/e2e/report
+            apps/web/e2e/results
+          retention-days: 7
+          if-no-files-found: ignore

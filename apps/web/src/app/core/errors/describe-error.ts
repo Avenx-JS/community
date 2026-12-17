@@ -31,11 +31,13 @@ function messageFor(failure: ApiFailure): string {
     case 'email-unverified':
       return 'Confirm your email address first.';
     case 'forbidden':
-      return 'You are not allowed to do this.';
+      return FORBIDDEN_REASONS[failure.reason ?? ''] ?? 'You are not allowed to do this.';
     case 'validation':
       return 'Some of the information is not valid. Check it and try again.';
     case 'not-found':
       return 'This does not exist or is no longer available.';
+    case 'too-large':
+      return 'This is too large to show at once.';
     case 'conflict':
       return 'This is not possible in the current state. Reload the page to see what changed.';
     case 'rate-limited':
@@ -47,6 +49,17 @@ function messageFor(failure: ApiFailure): string {
       return 'Something went wrong. Try again later.';
   }
 }
+
+// The causes of a 403 that the API names, and that a user can understand.
+const FORBIDDEN_REASONS: Readonly<Record<string, string>> = {
+  community_banned: 'You are banned from this community.',
+  // Accepting the rules has no page yet (issue #130).
+  community_rules_not_accepted:
+    'This community asks you to accept its rules first, which is not possible here yet.',
+  // The API does not say who blocked whom, and neither do we.
+  user_blocked: 'This is not possible because one of you has blocked the other.',
+  private_community: 'Only members of this community can see this.',
+};
 
 // Rounds up, so that trying again after the stated time works.
 function formatWait(seconds: number): string {

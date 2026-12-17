@@ -27,6 +27,7 @@ import { CommunityRuleAcceptanceService } from '../src/communities/community-rul
 import { answerVoteScores, type FakeVote } from './fakes/vote-scores';
 import { answerSavedFlags, type FakeSave } from './fakes/saved-posts';
 import { REMOVED_CONTENT_REVIEWER_SQL } from '../src/common/removed-content';
+import { answerContentNames } from './fakes/content-names';
 
 interface TestNotification {
   id: string;
@@ -187,6 +188,10 @@ describe('Post endpoints (e2e)', () => {
     const pool = {
       execute: async (sql: string, values: unknown[]) => {
         queryCalls.push({ sql, values });
+        const names = answerContentNames(sql, values, votes);
+        if (names) {
+          return names;
+        }
         // ACTIVE_COMMUNITY_BAN_STATE_SQL, bound to (community, user).
         if (sql.includes('FROM community_bans')) {
           const [community, user] = values as string[];
@@ -786,7 +791,10 @@ describe('Post endpoints (e2e)', () => {
       expect(Object.keys(response.body).sort()).toEqual(
         [
           'author_id',
+          'author_username',
           'community_id',
+          'community_name',
+          'community_nsfw',
           'content',
           'created_at',
           'id',
@@ -796,6 +804,7 @@ describe('Post endpoints (e2e)', () => {
           'locked_at',
           'locked_by',
           'score',
+          'own_vote',
           'saved',
           'media',
           'flair',
@@ -1401,7 +1410,10 @@ describe('Post endpoints (e2e)', () => {
           content: 'First body',
           type: 'text',
           author_id: 'user-1',
+          author_username: 'name_of_user-1',
           community_id: 'community-1',
+          community_name: 'community_community-1',
+          community_nsfw: false,
           created_at: '2026-10-22T08:00:00.000Z',
           pinned_at: '2026-11-01T08:01:00.000Z',
           edited_at: null,
@@ -1409,6 +1421,7 @@ describe('Post endpoints (e2e)', () => {
           locked_by: null,
           pinned_by: userId,
           score: 0,
+          own_vote: null,
           saved: false,
           media: null,
           flair: null,
@@ -1670,6 +1683,31 @@ describe('Post endpoints (e2e)', () => {
       expect(pinned.body).toMatchObject({ id: 'post-2', score: -1 });
     });
 
+    it('shows the caller their own vote, and nobody else one', async () => {
+      votes.push({
+        user_id: 'user-1',
+        target_type: 'post',
+        target_id: 'post-2',
+        value: -1,
+      });
+      const ownVotes = async (token?: string) => {
+        const call = request(app.getHttpServer()).get('/posts');
+        const response = await (
+          token ? call.set('Authorization', `Bearer ${token}`) : call
+        ).expect(200);
+        const body = response.body as {
+          items: { id: string; own_vote: number | null }[];
+        };
+        return Object.fromEntries(
+          body.items.map((post) => [post.id, post.own_vote]),
+        );
+      };
+      const none = { 'post-1': null, 'post-2': null, 'post-3': null };
+      expect(await ownVotes('valid-token')).toEqual({ ...none, 'post-2': -1 });
+      expect(await ownVotes('creator-token')).toEqual(none);
+      expect(await ownVotes()).toEqual(none);
+    });
+
     it('answers a new post with score 0 without querying votes', async () => {
       const created = await request(app.getHttpServer())
         .post('/posts')
@@ -1725,7 +1763,10 @@ describe('Post endpoints (e2e)', () => {
         content: 'First body',
         type: 'text',
         author_id: 'user-1',
+        author_username: 'name_of_user-1',
         community_id: 'community-1',
+        community_name: 'community_community-1',
+        community_nsfw: false,
         created_at: '2026-10-22T08:00:00.000Z',
         pinned_at: null,
         pinned_by: null,
@@ -1733,6 +1774,7 @@ describe('Post endpoints (e2e)', () => {
         locked_at: null,
         locked_by: null,
         score: 0,
+        own_vote: null,
         saved: false,
         media: null,
         flair: null,

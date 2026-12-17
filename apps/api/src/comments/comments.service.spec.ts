@@ -16,6 +16,7 @@ import {
   PARENT_WITH_ANCESTRY_SQL,
   THREAD_POST_SQL,
 } from './comments.service';
+import { answerContentNames } from '../../test/fakes/content-names';
 
 // Every community's rules count as accepted unless a test says otherwise.
 const acceptingRuleAcceptance = {
@@ -42,6 +43,10 @@ describe('CommentsService', () => {
     // The pool and the transaction connection share one query log and one
     // result queue, so a test reads the same whichever of them a query uses.
     const execute = (sql: string, values: unknown[]) => {
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
+      }
       // The block lookup is answered outside the queue: no block here.
       if (sql.includes('FROM user_blocks')) {
         return Promise.resolve([[{ blocked: 0 }], []] as [unknown, unknown]);
@@ -250,6 +255,10 @@ describe('CommentsService.create notifications', () => {
         if (sql.includes('FROM user_blocks')) {
           return Promise.resolve([[{ blocked: 0 }], []] as [unknown, unknown]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         // The ban lookup is answered outside the queue: no ban here.
         if (sql.includes('FROM community_bans')) {
           return Promise.resolve([[], []] as [unknown, unknown]);
@@ -302,6 +311,7 @@ describe('CommentsService.create notifications', () => {
       id: 'comment-new',
       post_id: 'post-1',
       author_id: 'commenter',
+      author_username: 'name_of_commenter',
       parent_id: null,
       content: 'Mine ripened early.',
       created_at: '2026-10-30T08:00:00.000Z',
@@ -309,6 +319,7 @@ describe('CommentsService.create notifications', () => {
       locked_at: null,
       locked_by: null,
       score: 0,
+      own_vote: null,
       replies: [],
     });
     expect(notifications.record).toHaveBeenCalledTimes(1);
@@ -582,6 +593,10 @@ describe('CommentsService.create with NotificationsService', () => {
         if (sql.includes('FROM user_blocks')) {
           return Promise.resolve([[{ blocked: 0 }], []]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         // The ban lookup (CommunityBanPolicyService): no ban here.
         if (sql.includes('FROM community_bans')) {
           return Promise.resolve([[], []]);
@@ -692,6 +707,10 @@ describe('CommentsService.remove', () => {
         // The block lookup (UserBlockPolicyService): no block here.
         if (sql.includes('FROM user_blocks')) {
           return Promise.resolve([[{ blocked: 0 }], []]);
+        }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
         }
         // The ban lookup (CommunityBanPolicyService): no ban here.
         if (sql.includes('FROM community_bans')) {
@@ -812,6 +831,10 @@ describe('CommentsService paginated listings', () => {
         if (sql.includes('FROM user_blocks')) {
           return Promise.resolve([[{ blocked: 0 }], []] as [unknown, unknown]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         // The ban lookup is answered outside the queue: no ban here.
         if (sql.includes('FROM community_bans')) {
           return Promise.resolve([[], []] as [unknown, unknown]);
@@ -910,6 +933,7 @@ describe('CommentsService paginated listings', () => {
           post_id: 'post-1',
           parent_id: 'parent-1',
           author_id: 'user-1',
+          author_username: 'name_of_user-1',
           content: 'Content of with-children',
           created_at: '2026-10-22T08:00:00.000Z',
           edited_at: null,
@@ -917,6 +941,7 @@ describe('CommentsService paginated listings', () => {
           locked_by: null,
           reply_count: 3,
           score: 0,
+          own_vote: null,
         },
         expect.objectContaining({ id: 'leaf', reply_count: 0 }),
       ]);
@@ -1127,6 +1152,10 @@ describe('CommentsService.update', () => {
             [],
           ]);
         }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
+        }
         if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
           return Promise.resolve([[{ target_id: values[1], score: 3 }], []]);
         }
@@ -1202,6 +1231,7 @@ describe('CommentsService.update', () => {
       post_id: 'post-1',
       parent_id: 'root',
       author_id: 'author',
+      author_username: 'name_of_author',
       content: 'Fixed',
       created_at: '2026-10-22T08:00:00.000Z',
       edited_at: clock.toISOString(),
@@ -1209,6 +1239,7 @@ describe('CommentsService.update', () => {
       locked_by: null,
       reply_count: 2,
       score: 3,
+      own_vote: null,
     });
     expect(result).not.toHaveProperty('replies');
     expect(connection.commit).toHaveBeenCalledTimes(1);
@@ -1363,6 +1394,10 @@ describe('CommentsService.create on locked threads', () => {
         // The block lookup (UserBlockPolicyService): no block here.
         if (sql.includes('FROM user_blocks')) {
           return Promise.resolve([[{ blocked: 0 }], []]);
+        }
+        const names = answerContentNames(sql, values);
+        if (names) {
+          return Promise.resolve(names);
         }
         // The ban lookup (CommunityBanPolicyService): no ban here.
         if (sql.includes('FROM community_bans')) {
@@ -1547,6 +1582,10 @@ describe('CommentsService removed content', () => {
       if (sql.startsWith('SELECT id, post_id, author_id, parent_id')) {
         return Promise.resolve([rows(), []]);
       }
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
+      }
       if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
         return Promise.resolve([[], []]);
       }
@@ -1696,6 +1735,10 @@ describe('CommentsService.create on removed content', () => {
       // The block lookup (UserBlockPolicyService): no block here.
       if (sql.includes('FROM user_blocks')) {
         return Promise.resolve([[{ blocked: 0 }], []]);
+      }
+      const names = answerContentNames(sql, []);
+      if (names) {
+        return Promise.resolve(names);
       }
       // The ban lookup (CommunityBanPolicyService): no ban here.
       if (sql.includes('FROM community_bans')) {
