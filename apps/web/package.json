@@ -7,7 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "api:generate": "npm --prefix ../api run openapi && ng-openapi-gen"
   },
   "private": true,
   "packageManager": "npm@11.6.2",
@@ -33,6 +34,7 @@
     "eslint-plugin-boundaries": "^7.4.5",
     "eslint-plugin-prettier": "^5.5.7",
     "jsdom": "^28.0.0",
+    "ng-openapi-gen": "^1.1.0",
     "prettier": "^3.10.3",
     "typescript": "~5.9.2",
     "typescript-eslint": "^8.75.0",

@@ -108,7 +108,8 @@ Run these commands from `apps/web`.
 | `npm run build` | The production build, including the strict template checks and the bundle budgets |
 
 GitHub Actions runs all three on every pull request that changes `apps/web`
-(`.github/workflows/web.yml`).
+(`.github/workflows/web.yml`). A second workflow (`api-client.yml`) checks that the
+generated API client matches the API.
 
 ### What to test
 
@@ -162,6 +163,8 @@ Schema changes follow the rules in
 * Document every route with the OpenAPI decorators (`@ApiOperation`,
   `@ApiAuthenticated`, `@ApiErrorResponses`, typed response classes).
   `src/common/swagger.spec.ts` fails for an undocumented route.
+* Run `npm run api:generate` in `apps/web` and commit the result, so that the web
+  client's generated API code matches. CI checks it.
 * Update `apps/api/README.md` when behavior, a rule, or an error answer
   changes.
 * Never return or log secrets, tokens, password hashes or email addresses,

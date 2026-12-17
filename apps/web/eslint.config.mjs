@@ -7,7 +7,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['dist/', '.angular/', 'coverage/']),
+  // core/api/generated: written by "npm run api:generate".
+  globalIgnores(['dist/', '.angular/', 'coverage/', 'src/app/core/api/generated/']),
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },
   },
@@ -75,6 +76,23 @@ export default defineConfig(
     // These folders must not import the files directly in src/app either.
     files: ['src/app/{core,layout,shared,features}/**/*.ts'],
     rules: { 'boundaries/no-unknown-dependencies': 'error' },
+  },
+  {
+    files: ['src/app/{layout,shared,features}/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@angular/common/http',
+              importNames: ['HttpClient', 'httpResource'],
+              message: 'Call the API through the generated client in core/api (README.md).',
+            },
+          ],
+        },
+      ],
+    },
   },
   {
     files: ['src/app/*.ts'],

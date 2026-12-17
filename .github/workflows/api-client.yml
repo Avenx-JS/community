@@ -1,0 +1,64 @@
+name: API client
+
+# The web client's API code is generated from the API. This fails when a change
+# to the API was not followed by "npm run api:generate" in apps/web.
+on:
+  pull_request:
+    paths:
+      - 'apps/api/src/**'
+      - 'apps/api/*.json'
+      - 'apps/web/src/app/core/api/generated/**'
+      - 'apps/web/ng-openapi-gen.json'
+      - 'apps/web/package*.json'
+      - '.gitattributes'
+      - '.github/workflows/api-client.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/src/**'
+      - 'apps/api/*.json'
+      - 'apps/web/src/app/core/api/generated/**'
+      - 'apps/web/ng-openapi-gen.json'
+      - 'apps/web/package*.json'
+      - '.gitattributes'
+      - '.github/workflows/api-client.yml'
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running check. Runs on main finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Generated client is up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          # Same version as in web.yml.
+          node-version: 24.13.0
+          cache: npm
+          cache-dependency-path: apps/*/package-lock.json
+      - run: npm ci
+        working-directory: apps/api
+      - run: npm ci
+      - run: npm run api:generate
+      - name: Compare with the committed client
+        run: |
+          # Stages new files as well, which a plain "git diff" would not show.
+          git add --all src/app/core/api/generated
+          if ! git diff --cached --exit-code --stat -- src/app/core/api/generated; then
+            echo '::error::The API client is out of date. Run "npm run api:generate" in apps/web and commit the result.'
+            git diff --cached -- src/app/core/api/generated
+            exit 1
+          fi
