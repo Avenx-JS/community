@@ -32,6 +32,11 @@ write a host into the client.
 
 No route of the client may start with `/api`.
 
+Sign-in uses the API's cookie mode: the refresh token is in an HttpOnly cookie, the
+access token only in memory. Read
+[Browser clients](../api/README.md#browser-clients-the-refresh-token-cookie) first,
+in particular why only one tab may refresh at a time.
+
 ### Content Security Policy
 
 nginx serves the client with a policy that allows scripts, styles, images and

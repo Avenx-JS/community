@@ -1,10 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner } from '@nestjs/core';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
+import { RefreshTokenCookie } from '../auth/refresh-token-cookie';
 import { AccountDeletionService } from './account-deletion.service';
 import { UserActivityService } from './user-activity.service';
 import { UserAutocompleteService } from './user-autocomplete.service';
@@ -82,6 +83,7 @@ describe('UsersController', () => {
         { provide: AccountDeletionService, useValue: accountDeletion },
         { provide: UserActivityService, useValue: userActivity },
         { provide: UserAutocompleteService, useValue: {} },
+        RefreshTokenCookie,
         // AuthGuard's dependency; the guard itself does not run here.
         { provide: AuthService, useValue: {} },
       ],
@@ -105,9 +107,15 @@ describe('UsersController', () => {
   });
 
   it('deletes only the authenticated account, passing the confirmed password', async () => {
+    const response = { clearCookie: jest.fn() };
     await expect(
-      controller.deleteOwnAccount(request, { password: 'correct password' }),
+      controller.deleteOwnAccount(
+        request,
+        { password: 'correct password' },
+        response as never,
+      ),
     ).resolves.toBeUndefined();
+    expect(response.clearCookie).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([
       ['deleteOwnAccount', 'user-id', 'correct password'],
     ]);

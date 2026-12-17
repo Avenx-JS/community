@@ -30,6 +30,10 @@ docker compose --profile proxy up proxy
 The platform is then at `http://localhost:8080` (`PROXY_PORT`). In a deployment:
 
 - Set `TRUST_PROXY_HOPS` for the API, `1` behind this nginx alone.
+- Serve it over HTTPS: the refresh token cookie of the web client is `Secure`. Its
+  path is `/api/auth`; set `AUTH_COOKIE_PATH` if the API has another prefix
+  ([details](apps/api/README.md#browser-clients-the-refresh-token-cookie)).
+- A proxy of your own must pass `Host` on unchanged, port included.
 - Leave `CORS_ORIGINS` unset in production. Requests from the client are
   same-origin and need no CORS.
 - Point health checks that go through nginx at `/api/health` and

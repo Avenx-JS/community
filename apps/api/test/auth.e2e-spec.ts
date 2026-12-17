@@ -1151,6 +1151,278 @@ describe('Auth endpoints (e2e)', () => {
       .expect(401);
   });
 
+  describe('refresh token cookie', () => {
+    const COOKIE = { refreshTokenDelivery: 'cookie' };
+    const credentials = {
+      username: 'browser_user',
+      email: 'browser@example.com',
+      password: 'correct-horse-battery',
+    };
+    const CLEARED =
+      'refresh_token=; Path=/api/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict';
+
+    const setCookies = (response: request.Response) =>
+      (response.headers['set-cookie'] as unknown as string[] | undefined) ?? [];
+    const tokenIn = (response: request.Response) =>
+      /^refresh_token=([\w-]{43});/.exec(setCookies(response)[0])![1];
+
+    // A fetch of the web client. Supertest keeps no cookies, so each test
+    // says which one the browser would send.
+    const browserPost = (path: string, token?: string) => {
+      const call = request(app.getHttpServer())
+        .post(path)
+        .set('Sec-Fetch-Site', 'same-origin');
+      return token ? call.set('Cookie', `refresh_token=${token}`) : call;
+    };
+
+    const signUp = async () => {
+      const response = await browserPost('/auth/register')
+        .send({ ...credentials, ...COOKIE })
+        .expect(201);
+      const { accessToken } = response.body as { accessToken: string };
+      return {
+        response,
+        token: tokenIn(response),
+        authorization: `Bearer ${accessToken}`,
+      };
+    };
+
+    it('delivers the token of register, login and refresh only in the cookie', async () => {
+      const { response: registered, token } = await signUp();
+      const loggedIn = await browserPost('/auth/login')
+        .send({
+          identifier: credentials.username,
+          password: credentials.password,
+          ...COOKIE,
+        })
+        .expect(200);
+      const refreshed = await browserPost('/auth/refresh', token)
+        .send(COOKIE)
+        .expect(200);
+
+      for (const response of [registered, loggedIn, refreshed]) {
+        const body = response.body as { refreshTokenExpiresAt: string };
+        const expires = new Date(body.refreshTokenExpiresAt).toUTCString();
+        expect(setCookies(response)).toEqual([
+          `refresh_token=${tokenIn(response)}; Path=/api/auth; Expires=${expires}; HttpOnly; Secure; SameSite=Strict`,
+        ]);
+        expect(body).not.toHaveProperty('refreshToken');
+        expect(response.text).not.toContain(tokenIn(response));
+        expect(body).toHaveProperty('accessToken');
+      }
+      expect(tokenIn(refreshed)).not.toBe(token);
+    });
+
+    it('revokes the session and clears the cookie when a rotated token is reused', async () => {
+      const { token } = await signUp();
+      const rotated = await browserPost('/auth/refresh', token)
+        .send(COOKIE)
+        .expect(200);
+
+      const reused = await browserPost('/auth/refresh', token)
+        .send(COOKIE)
+        .expect(401);
+      expect(setCookies(reused)).toEqual([CLEARED]);
+      await browserPost('/auth/refresh', tokenIn(rotated))
+        .send(COOKIE)
+        .expect(401);
+      expect(sessions).toHaveLength(0);
+    });
+
+    it('clears the cookie for an unknown or expired token', async () => {
+      const unknown = await browserPost('/auth/refresh', 'made-up')
+        .send(COOKIE)
+        .expect(401);
+      expect(setCookies(unknown)).toEqual([CLEARED]);
+
+      const { token } = await signUp();
+      refreshTokens[0].expires_at = new Date(Date.now() - 1000);
+      const expired = await browserPost('/auth/refresh', token)
+        .send(COOKIE)
+        .expect(401);
+      expect(setCookies(expired)).toEqual([CLEARED]);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await browserPost('/auth/refresh').send(COOKIE).expect(401);
+    });
+
+    it('never takes the token from the cookie unless the cookie mode is selected', async () => {
+      const { token } = await signUp();
+      for (const body of [{}, { refreshTokenDelivery: 'body' }]) {
+        const response = await browserPost('/auth/refresh', token)
+          .send(body)
+          .expect(400);
+        expect(setCookies(response)).toEqual([]);
+      }
+      await browserPost('/auth/refresh', token).expect(400);
+      await browserPost('/auth/refresh', token)
+        .send({ ...COOKIE, refreshToken: token })
+        .expect(400);
+      expect(refreshTokens[0].used_at).toBeNull();
+    });
+
+    it('refuses a misspelled mode instead of falling back to the body', async () => {
+      for (const mode of [
+        { refreshTokenDelivery: 'Cookie' },
+        { refreshTokenDelivery: null },
+        { refreshDelivery: 'cookie' },
+      ]) {
+        await browserPost('/auth/register')
+          .send({ ...credentials, ...mode })
+          .expect(400);
+      }
+      expect(users).toHaveLength(0);
+    });
+
+    it.each<[string, Record<string, string>]>([
+      ['another site', { 'Sec-Fetch-Site': 'cross-site' }],
+      ['a sibling subdomain', { 'Sec-Fetch-Site': 'same-site' }],
+      ['a foreign Origin', { Origin: 'https://evil.example' }],
+      ['an opaque Origin', { Origin: 'null' }],
+      ['no browser', {}],
+    ])('rejects cookie requests from %s', async (_name, headers) => {
+      const { token } = await signUp();
+      for (const [path, body] of [
+        ['/auth/refresh', {}],
+        ['/auth/register', { ...credentials, username: 'second_user' }],
+        [
+          '/auth/login',
+          {
+            identifier: credentials.username,
+            password: credentials.password,
+          },
+        ],
+      ] as const) {
+        const response = await request(app.getHttpServer())
+          .post(path)
+          .set('Cookie', `refresh_token=${token}`)
+          .set(headers)
+          .send({ ...body, ...COOKIE })
+          .expect(403);
+        expect(setCookies(response)).toEqual([]);
+      }
+      expect(users).toHaveLength(1);
+      expect(refreshTokens).toHaveLength(1);
+      expect(refreshTokens[0].used_at).toBeNull();
+    });
+
+    it('accepts a matching Origin from a browser without Sec-Fetch-Site', async () => {
+      const { token } = await signUp();
+      await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .set('Host', 'community.example:8080')
+        .set('Origin', 'http://community.example:8080')
+        .set('Cookie', `refresh_token=${token}`)
+        .send(COOKIE)
+        .expect(200);
+    });
+
+    it.each(['/auth/logout', '/auth/logout-all'])(
+      'clears the cookie on %s',
+      async (path) => {
+        const { token, authorization } = await signUp();
+        const response = await browserPost(path, token)
+          .set('Authorization', authorization)
+          .expect(204);
+        expect(setCookies(response)).toEqual([CLEARED]);
+        await browserPost('/auth/refresh', token).send(COOKIE).expect(401);
+      },
+    );
+
+    it('clears the cookie on a password change, not on a refused one', async () => {
+      const { token, authorization } = await signUp();
+      const change = (current: string) =>
+        browserPost('/auth/password/change', token)
+          .set('Authorization', authorization)
+          .send({
+            current_password: current,
+            new_password: 'next-horse-battery-staple',
+          });
+      const refused = await change('wrong-horse-battery').expect(401);
+      expect(setCookies(refused)).toEqual([]);
+      const changed = await change(credentials.password).expect(204);
+      expect(setCookies(changed)).toEqual([CLEARED]);
+    });
+
+    it('clears the cookie on a password reset', async () => {
+      const { token } = await signUp();
+      const resetToken = randomBytes(32).toString('base64url');
+      resetTokens.push({
+        token_hash: createHash('sha256').update(resetToken).digest('hex'),
+        user_id: users[0].id,
+        expires_at: new Date(Date.now() + 60_000),
+        used_at: null,
+      });
+      const response = await browserPost('/auth/password/reset', token)
+        .send({ token: resetToken, new_password: 'next-horse-battery-staple' })
+        .expect(204);
+      expect(setCookies(response)).toEqual([CLEARED]);
+    });
+
+    it('clears the cookie when the current session is ended, not for another one', async () => {
+      const { token, authorization } = await signUp();
+      await browserPost('/auth/login')
+        .send({
+          identifier: credentials.username,
+          password: credentials.password,
+        })
+        .expect(200);
+      const [current, other] = sessions.map(({ session_id }) => session_id);
+      const end = (id: string) =>
+        request(app.getHttpServer())
+          .delete(`/auth/sessions/${id}`)
+          .set('Authorization', authorization)
+          .set('Cookie', `refresh_token=${token}`)
+          .expect(204);
+
+      expect(setCookies(await end(other))).toEqual([]);
+      expect(setCookies(await end(current))).toEqual([CLEARED]);
+    });
+
+    // The browser does not send the cookie here: it is limited to /api/auth.
+    it('clears the cookie on account deletion', async () => {
+      const { authorization } = await signUp();
+      const response = await request(app.getHttpServer())
+        .delete('/users/me')
+        .set('Authorization', authorization)
+        .send({ password: credentials.password })
+        .expect(204);
+      expect(setCookies(response)).toEqual([CLEARED]);
+    });
+
+    it('is no credential for any other route', async () => {
+      const { token } = await signUp();
+      for (const path of ['/auth/logout', '/auth/logout-all']) {
+        await browserPost(path, token).expect(401);
+      }
+      await request(app.getHttpServer())
+        .get('/users/me')
+        .set('Cookie', `refresh_token=${token}`)
+        .expect(401);
+    });
+
+    it('sets no cookie in the JSON flow', async () => {
+      const registered = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(credentials)
+        .expect(201);
+      const { refreshToken } = registered.body as { refreshToken: string };
+      const refreshed = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken })
+        .expect(200);
+      const { accessToken } = refreshed.body as { accessToken: string };
+      const loggedOut = await request(app.getHttpServer())
+        .post('/auth/logout')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(204);
+      for (const response of [registered, refreshed, loggedOut]) {
+        expect(setCookies(response)).toEqual([]);
+      }
+    });
+  });
+
   describe('POST /auth/password/change', () => {
     const CURRENT = 'correct-horse-battery';
     const NEXT = 'brand-new-horse-battery';

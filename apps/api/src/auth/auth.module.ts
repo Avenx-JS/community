@@ -9,6 +9,7 @@ import { UsersModule } from '../users/users.module';
 import { AdminGuard } from './admin.guard';
 import { AccountEmailController } from './account-email.controller';
 import { EmailVerificationService } from './email-verification.service';
+import { RefreshTokenCookie } from './refresh-token-cookie';
 import { SessionEvents } from './session-events';
 import { NameAvailabilityService } from '../common/name-availability.service';
 
@@ -21,6 +22,7 @@ import { NameAvailabilityService } from '../common/name-availability.service';
     AuthRateLimitService,
     EmailVerificationService,
     NameAvailabilityService,
+    RefreshTokenCookie,
     SessionEvents,
   ],
   controllers: [AuthController, AccountEmailController],
@@ -29,6 +31,7 @@ import { NameAvailabilityService } from '../common/name-availability.service';
     AdminGuard,
     AuthService,
     AuthRateLimitService,
+    RefreshTokenCookie,
     SessionEvents,
   ],
 })

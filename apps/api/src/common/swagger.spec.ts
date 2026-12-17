@@ -288,6 +288,45 @@ describe('OpenAPI document', () => {
     ).toMatchObject({ type: 'integer', nullable: true });
   });
 
+  it('documents both refresh token deliveries of the token routes', () => {
+    const refs = ['AuthTokensResponse', 'CookieAuthTokensResponse'].map(
+      (name) => ({ $ref: `#/components/schemas/${name}` }),
+    );
+    for (const [path, status] of [
+      ['/auth/register', '201'],
+      ['/auth/login', '200'],
+      ['/auth/refresh', '200'],
+    ]) {
+      const { responses } = document.paths[path].post!;
+      expect(responses[status]).toMatchObject({
+        content: { 'application/json': { schema: { anyOf: refs } } },
+        headers: { 'Set-Cookie': expect.anything() },
+      });
+      expect(responses).toHaveProperty('403');
+    }
+
+    expect(schema(document, 'AuthTokensResponse').required).toContain(
+      'refreshToken',
+    );
+    const cookieBody = schema(document, 'CookieAuthTokensResponse');
+    expect(cookieBody.properties).not.toHaveProperty('refreshToken');
+    expect(cookieBody.properties).toHaveProperty('accessToken');
+
+    for (const dto of ['RegisterDto', 'LoginDto', 'RefreshDto']) {
+      expect(property(document, dto, 'refreshTokenDelivery').enum).toEqual([
+        'body',
+        'cookie',
+      ]);
+      expect(schema(document, dto).required ?? []).not.toContain(
+        'refreshTokenDelivery',
+      );
+    }
+    expect(property(document, 'RefreshDto', 'refreshToken')).toMatchObject({
+      minLength: 43,
+      maxLength: 43,
+    });
+  });
+
   it('publishes route parameter patterns and the shared error responses', () => {
     const community = document.paths['/communities/{name}'].get!;
     expect(community.parameters).toContainEqual(

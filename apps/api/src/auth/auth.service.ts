@@ -374,6 +374,15 @@ export class AuthService {
     };
   }
 
+  // Whether the access token belongs to the session.
+  async isCurrentSession(
+    accessToken: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    const session = await this.findSession(accessToken);
+    return session?.session_id === sessionId;
+  }
+
   // DELETE /auth/sessions/:id: ends one session at once. Its access token is
   // deleted and every refresh token of it revoked in one transaction, so the
   // next refresh with it is refused. Another account's session is 404, like
@@ -513,13 +522,7 @@ export class AuthService {
       void this.cache.del(`session:${tokenHash}`);
     }
 
-    const [sessions] = await this.pool.execute<
-      (RowDataPacket & { session_id: string; user_id: string })[]
-    >(
-      'SELECT session_id, user_id FROM auth_sessions WHERE token_hash = ? LIMIT 1',
-      [this.hashToken(token)],
-    );
-    const session = sessions[0];
+    const session = await this.findSession(token);
     if (!session) {
       return;
     }
@@ -552,6 +555,16 @@ export class AuthService {
     } finally {
       connection.release();
     }
+  }
+
+  private async findSession(accessToken: string) {
+    const [sessions] = await this.pool.execute<
+      (RowDataPacket & { session_id: string; user_id: string })[]
+    >(
+      'SELECT session_id, user_id FROM auth_sessions WHERE token_hash = ? LIMIT 1',
+      [this.hashToken(accessToken)],
+    );
+    return sessions.at(0);
   }
 
   async logoutAll(userId: string): Promise<void> {
