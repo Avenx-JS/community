@@ -4,10 +4,9 @@ import { Component } from '@angular/core';
 @Component({
   selector: 'app-home',
   template: `
-    <main>
-      <h1>Avenx.js Community</h1>
-      <p>The community platform is under construction.</p>
-    </main>
+    <h1>Avenx.js Community</h1>
+    <p>The community platform is under construction.</p>
   `,
+  host: { class: 'stack' },
 })
 export class Home {}

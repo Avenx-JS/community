@@ -16,6 +16,15 @@ export const routes: Routes = [
     path: 'account',
     loadChildren: () => import('./features/account/account.routes').then((m) => m.accountRoutes),
   },
+  {
+    path: 'moderation',
+    loadChildren: () =>
+      import('./features/moderation/moderation.routes').then((m) => m.moderationRoutes),
+  },
+  {
+    path: 'admin',
+    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
+  },
   // Must stay last: it matches everything.
   {
     path: '**',

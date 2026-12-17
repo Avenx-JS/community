@@ -33,6 +33,18 @@ import { AccountNotices } from '../core/errors/account-notices';
       }
     </div>
   `,
+  styles: `
+    p {
+      padding: var(--space-3) var(--space-4);
+      background: var(--color-warning-soft);
+      color: var(--color-warning);
+      text-align: center;
+    }
+    a {
+      color: inherit;
+      font-weight: var(--weight-medium);
+    }
+  `,
 })
 export class AccountNotice {
   protected readonly notices = inject(AccountNotices);

@@ -1,4 +1,5 @@
 import { Component, input, output } from '@angular/core';
+import { Button } from '../ui/button';
 
 /** Made by `describeError` in core/errors. */
 export interface ErrorDescription {
@@ -13,12 +14,27 @@ export interface ErrorDescription {
  */
 @Component({
   selector: 'app-error-state',
+  imports: [Button],
   template: `
     <div role="alert">
       <p>{{ error().message }}</p>
     </div>
     @if (error().canRetry && retryable()) {
-      <button type="button" (click)="retry.emit()">Try again</button>
+      <button appButton type="button" (click)="retry.emit()">Try again</button>
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--color-danger);
+      border-radius: var(--radius-sm);
+      background: var(--color-danger-soft);
+      color: var(--color-danger);
     }
   `,
 })

@@ -1,3 +1,4 @@
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
@@ -17,7 +18,12 @@ describe('App', () => {
       restored: () => Promise.resolve(),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), provideApi(), { provide: Session, useValue: session }],
+      providers: [
+        provideRouter(routes),
+        provideApi(),
+        provideHttpClientTesting(),
+        { provide: Session, useValue: session },
+      ],
     });
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl(url);
@@ -45,6 +51,8 @@ describe('App', () => {
   it.each([
     ['/account/restricted', 'Restricted account'],
     ['/account/confirm-email', 'Confirm your email address'],
+    ['/moderation', 'Moderation'],
+    ['/admin', 'Administration'],
   ])('opens %s', async (url, heading) => {
     const page = await open(url, 'sam');
     expect(page.querySelector('h1')?.textContent).toBe(heading);
@@ -53,13 +61,15 @@ describe('App', () => {
 
   it('offers signing in and out on every page', async () => {
     const guest = await open('/does-not-exist');
-    expect(guest.querySelector('nav a')?.getAttribute('href')).toBe(
+    expect(guest.querySelector('[aria-label=Account] a')?.getAttribute('href')).toBe(
       '/auth/login?returnUrl=%2Fdoes-not-exist',
     );
     TestBed.resetTestingModule();
     const user = await open('/', 'sam');
-    expect(user.querySelector('nav')?.textContent).toContain('Signed in as sam');
-    expect(user.querySelector('nav button')?.textContent).toBe('Sign out');
+    const account = user.querySelector('[aria-label=Account]')!;
+    expect(account.textContent).toContain('sam');
+    expect(account.querySelector('button')?.textContent).toBe('Sign out');
+    expect(account.querySelector('a')).toBeNull();
   });
 
   it('shows the home page at /', async () => {

@@ -73,7 +73,7 @@ describe('account pages', () => {
       type('  short    ');
       await submit();
       http.expectNone('/api/appeals');
-      expect(page.querySelector('[role=alert]')?.textContent).toContain('Write between 10');
+      expect(page.querySelector('#reason-error')?.textContent).toContain('Write between 10');
       expect(page.querySelector('textarea')?.getAttribute('aria-invalid')).toBe('true');
     });
 

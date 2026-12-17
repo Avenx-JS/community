@@ -1,4 +1,4 @@
-import { afterNextRender, Directive, inject, Injector, signal, viewChildren } from '@angular/core';
+import { Directive, signal, viewChildren } from '@angular/core';
 import { describeError } from '../../core/errors/describe-error';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription } from '../../shared/states/error-state';
@@ -8,7 +8,6 @@ type FieldErrors = Readonly<Record<string, string>>;
 /** What the forms of this feature have in common. Errors are keyed by `fieldId`. */
 @Directive()
 export abstract class AuthForm {
-  private readonly injector = inject(Injector);
   private readonly fields = viewChildren(TextField);
 
   protected readonly busy = signal(false);
@@ -31,14 +30,9 @@ export abstract class AuthForm {
     this.error.set(null);
     this.fieldErrors.set(errors);
     if (Object.keys(errors).length > 0) {
-      // Once the error is in the page, so that screen readers read it.
-      afterNextRender(
-        () =>
-          this.fields()
-            .find(({ fieldId }) => errors[fieldId()])
-            ?.focus(),
-        { injector: this.injector },
-      );
+      this.fields()
+        .find(({ fieldId }) => errors[fieldId()])
+        ?.focus();
       return;
     }
 
