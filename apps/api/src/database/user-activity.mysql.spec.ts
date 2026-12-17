@@ -18,6 +18,7 @@ import {
   userCommentsSql,
   userPostsSql,
 } from '../users/user-activity.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 // The full-install snapshot without its database selection.
@@ -42,6 +43,7 @@ integration('user activity listings (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

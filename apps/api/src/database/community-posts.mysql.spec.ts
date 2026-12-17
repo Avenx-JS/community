@@ -15,6 +15,7 @@ import type { CommunityRuleAcceptanceService } from '../communities/community-ru
 import type { NotificationsService } from '../notifications/notifications.service';
 import { CommunityPostsController } from '../posts/community-posts.controller';
 import { PostsService } from '../posts/posts.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -37,6 +38,7 @@ integration('community posts listing (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

@@ -28,7 +28,7 @@ Before creating a contribution, please:
 | `data/community.sql` | The full-install database snapshot |
 | `data/migrations/` | Schema migrations, `NNN_snake_case_description.sql` |
 | `deploy/` | Deployment configuration (nginx) |
-| `docker-compose.yml` | MySQL and Redis for local development |
+| `docker-compose.yml` | MySQL and Redis for local development, and the optional nginx proxy |
 
 [`apps/api/README.md`](apps/api/README.md) is the authoritative description
 of the API: every route, its rules, and the reasoning behind them. Read the
@@ -75,6 +75,10 @@ section for the area you change before you change it.
    npm install
    npm start
    ```
+
+   It opens on `http://localhost:4200` and proxies `/api` to the API on port
+   3000. To run both behind nginx as in production, see
+   [Deployment](README.md#deployment).
 
 ## Tests
 

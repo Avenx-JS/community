@@ -15,6 +15,7 @@ import type { ListReportsDto } from '../admin/dto/list-reports.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { CreateReportDto } from '../reports/dto/create-report.dto';
 import { ReportsService } from '../reports/reports.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -38,6 +39,7 @@ integration('report targets (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

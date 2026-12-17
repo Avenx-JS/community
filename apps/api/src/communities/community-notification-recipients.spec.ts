@@ -16,6 +16,7 @@ import {
   COMMUNITY_POST_RECIPIENT_COUNT_SQL,
 } from '../notifications/notifications.service';
 import { COMMUNITY_NEW_POST_RECIPIENTS_SQL } from './community-notification-recipients';
+import { MYSQL_CHARSET } from '../database/mysql-charset';
 import { runSqlScript } from '../database/sql-script';
 
 const repository = resolve(__dirname, '../../../..');
@@ -65,6 +66,7 @@ integration('community new-post recipient contract (MySQL)', () => {
       port: Number(process.env.MYSQL_PORT ?? 3306),
       user: process.env.MYSQL_USER,
       password: process.env.MYSQL_PASSWORD,
+      charset: MYSQL_CHARSET,
       multipleStatements: true,
     });
     await runSqlScript(

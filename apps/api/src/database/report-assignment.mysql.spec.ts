@@ -14,6 +14,7 @@ import { AuditLogService } from '../admin/audit-log.service';
 import { ListReportsDto } from '../admin/dto/list-reports.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DELETE_PRIVATE_STATE_SQL } from '../users/account-deletion.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -36,6 +37,7 @@ integration('report assignment (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

@@ -35,11 +35,14 @@ services:
       timeout: 5s
       retries: 5
 
-  # Optional reverse proxy in front of the API, which runs on the host:
+  # Optional: the web client at / and the API under /api on one origin, as in
+  # production. Build the client first (npm run build in apps/web); the API
+  # runs on the host:
   #   docker compose --profile proxy up
-  # deploy/nginx/community.conf passes GET /notifications/stream through
-  # unbuffered (Server-Sent Events) and keeps it open; the API's heartbeat
-  # keeps it from timing out. Set TRUST_PROXY_HOPS=1 for the API behind it.
+  # deploy/nginx/community.conf strips the /api prefix, passes
+  # GET /api/notifications/stream through unbuffered (Server-Sent Events) and
+  # keeps it open; the API's heartbeat keeps it from timing out. Set
+  # TRUST_PROXY_HOPS=1 for the API behind it.
   proxy:
     image: nginx:1.31-alpine
     container_name: community_proxy
@@ -49,6 +52,7 @@ services:
       - "${PROXY_PORT:-8080}:80"
     volumes:
       - ./deploy/nginx/community.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./apps/web/dist/web/browser:/usr/share/nginx/html:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

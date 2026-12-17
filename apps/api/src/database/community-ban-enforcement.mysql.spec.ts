@@ -19,6 +19,7 @@ import type { CommunityRuleAcceptanceService } from '../communities/community-ru
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from '../posts/posts.service';
 import { VotesService } from '../votes/votes.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -41,6 +42,7 @@ integration('community ban enforcement (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   const accepting = {
     assertAcceptedOrThrow: () => Promise.resolve(),

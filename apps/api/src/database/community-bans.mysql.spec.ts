@@ -14,6 +14,7 @@ import { ACTIVE_COMMUNITY_BAN_SQL } from '../common/active-community-ban';
 import { CommunityBansService } from '../communities/community-bans.service';
 import { CommunityModerationLogService } from '../communities/community-moderation-log.service';
 import { ListCommunityBansDto } from '../communities/dto/community-ban.dto';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -37,6 +38,7 @@ integration('community bans (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

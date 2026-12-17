@@ -1,3 +1,4 @@
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
     user,
     password: process.env.MYSQL_PASSWORD,
     database,
+    charset: MYSQL_CHARSET,
     multipleStatements: true,
   });
   const connection: MigrationConnection = {

@@ -10,11 +10,35 @@ Run them from `apps/web`, after `npm install`.
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Development server on `http://localhost:4200/`, reloads on changes |
+| `npm start` | Development server on `http://localhost:4200/`, reloads on changes; proxies `/api` to the API |
 | `npm run build` | Production build into `dist/` |
 | `npm test` | Unit tests; watches for changes in a terminal |
 | `npm test -- --watch=false` | Unit tests, one run |
 | `npm run lint` | ESLint with Prettier; `npm run lint -- --fix` fixes what it can |
+
+## Talking to the API
+
+The base URL of the API is `/api`, relative, in development and production
+alike: `GET /posts/:id` in the API documentation is `/api/posts/:id` here. Never
+write a host into the client.
+
+- In development, `proxy.conf.json` forwards `/api/...` to the API on
+  `http://127.0.0.1:3000` and strips the prefix.
+- In production, nginx does the same and serves the client for every other path
+  (see [Deployment](../../README.md#deployment)).
+- The `url` of a media object is relative to the API when it starts with `/`
+  (`/media/:id/file`), so it needs the prefix too. With `MEDIA_PUBLIC_BASE_URL`
+  set it is absolute and used as it is.
+
+No route of the client may start with `/api`.
+
+### Content Security Policy
+
+nginx serves the client with a policy that allows scripts, styles, images and
+requests from its own origin only, and no inline scripts. The development server
+does not set it, so check a production build behind nginx when you add an
+external resource. Inlining critical CSS is off in `angular.json` because it
+relies on an inline event handler, which the policy blocks.
 
 ## Structure
 

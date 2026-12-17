@@ -15,6 +15,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import { PostsService } from '../posts/posts.service';
 import { voteScoresSql } from '../votes/vote-scores';
 import { OWN_VOTE_SQL, SCORE_SQL, VotesService } from '../votes/votes.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -39,6 +40,7 @@ integration('vote routes and content scores (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;
