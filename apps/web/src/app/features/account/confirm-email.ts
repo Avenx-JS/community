@@ -1,5 +1,5 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { accountEmailRequestVerification } from '../../core/api/generated/fn/auth/account-email-request-verification';
@@ -8,42 +8,44 @@ import { safeReturnUrl } from '../../core/auth/return-url';
 import { AccountNotices } from '../../core/errors/account-notices';
 import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
+import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
+import { Button } from '../../shared/ui/button';
 
 @Component({
   selector: 'app-confirm-email',
-  imports: [ErrorState, ReactiveFormsModule, RouterLink],
+  imports: [Button, ErrorState, RouterLink, TextField],
   template: `
-    <main>
-      <h1>Confirm your email address</h1>
-      <div role="status">
-        @if (status(); as text) {
-          <p>{{ text }}</p>
-        }
-      </div>
-      @if (confirmed()) {
-        <p><a [routerLink]="next()">Continue</a></p>
-      } @else {
-        <p>Posting, commenting and uploading need a confirmed address. We sent you a code.</p>
-        <form (submit)="$event.preventDefault(); confirm()">
-          <label for="code">Code from the email</label>
-          <input
-            id="code"
-            autocomplete="one-time-code"
-            autocapitalize="none"
-            spellcheck="false"
-            [formControl]="code"
-          />
-          @if (error(); as description) {
-            <app-error-state [error]="description" [retryable]="false" />
-          }
-          <button type="submit" [disabled]="busy()">Confirm</button>
-        </form>
-        <p>No email, or the code has expired?</p>
-        <button type="button" [disabled]="busy()" (click)="requestCode()">Send a new code</button>
+    <h1>Confirm your email address</h1>
+    <div role="status">
+      @if (status(); as text) {
+        <p>{{ text }}</p>
       }
-    </main>
+    </div>
+    @if (confirmed()) {
+      <p><a [routerLink]="next()">Continue</a></p>
+    } @else {
+      <p>Posting, commenting and uploading need a confirmed address. We sent you a code.</p>
+      <form class="stack" (submit)="$event.preventDefault(); confirm()">
+        <app-text-field
+          fieldId="code"
+          label="Code from the email"
+          autocomplete="one-time-code"
+          [control]="code"
+          [error]="codeError()"
+        />
+        @if (error(); as description) {
+          <app-error-state [error]="description" [retryable]="false" />
+        }
+        <button appButton type="submit" variant="primary" [disabled]="busy()">Confirm</button>
+      </form>
+      <p>No email, or the code has expired?</p>
+      <button appButton type="button" [disabled]="busy()" (click)="requestCode()">
+        Send a new code
+      </button>
+    }
   `,
+  host: { class: 'narrow-page stack' },
 })
 export class ConfirmEmail {
   private readonly api = inject(Api);
@@ -55,6 +57,8 @@ export class ConfirmEmail {
   protected readonly next = computed(() => this.router.parseUrl(safeReturnUrl(this.returnUrl())));
 
   protected readonly code = new FormControl('', { nonNullable: true });
+  protected readonly codeError = signal<string | null>(null);
+  private readonly field = viewChild(TextField);
   protected readonly busy = signal(false);
   protected readonly confirmed = signal(false);
   protected readonly status = signal<string | null>(null);
@@ -63,7 +67,9 @@ export class ConfirmEmail {
   protected confirm(): Promise<void> {
     const token = this.code.value.trim();
     if (!token) {
-      this.error.set({ message: 'Enter the code from the email.', canRetry: false });
+      this.error.set(null);
+      this.codeError.set('Enter the code from the email.');
+      this.field()?.focus();
       return Promise.resolve();
     }
     return this.run(
@@ -109,6 +115,7 @@ export class ConfirmEmail {
     this.busy.set(true);
     this.status.set(null);
     this.error.set(null);
+    this.codeError.set(null);
     try {
       await action();
     } catch (error) {

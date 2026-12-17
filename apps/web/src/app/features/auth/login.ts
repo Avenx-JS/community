@@ -8,47 +8,49 @@ import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
+import { Button } from '../../shared/ui/button';
 import { AuthForm, fieldErrors } from './auth-form';
 
 @Component({
   selector: 'app-login',
-  imports: [ErrorState, RouterLink, TextField],
+  imports: [Button, ErrorState, RouterLink, TextField],
   // method="post", here and in the other forms: if one is ever sent without
   // JavaScript, the password must not end up in the URL.
   template: `
-    <main>
-      <h1>Sign in</h1>
-      @if (session.restoreError(); as failure) {
-        <app-error-state [error]="describe(failure)" (retry)="session.restored()" />
+    <h1>Sign in</h1>
+    @if (session.restoreError(); as failure) {
+      <app-error-state [error]="describe(failure)" (retry)="session.restored()" />
+    }
+    <form class="stack" method="post" novalidate (submit)="$event.preventDefault(); signIn()">
+      <app-text-field
+        fieldId="username"
+        label="Username or email address"
+        autocomplete="username"
+        [control]="identifier"
+        [error]="errorOf('username')"
+      />
+      <app-text-field
+        fieldId="password"
+        label="Password"
+        type="password"
+        autocomplete="current-password"
+        [control]="password"
+        [error]="errorOf('password')"
+      />
+      @if (error(); as description) {
+        <app-error-state [error]="description" [retryable]="false" />
       }
-      <form method="post" novalidate (submit)="$event.preventDefault(); signIn()">
-        <app-text-field
-          fieldId="username"
-          label="Username or email address"
-          autocomplete="username"
-          [control]="identifier"
-          [error]="errorOf('username')"
-        />
-        <app-text-field
-          fieldId="password"
-          label="Password"
-          type="password"
-          autocomplete="current-password"
-          [control]="password"
-          [error]="errorOf('password')"
-        />
-        @if (error(); as description) {
-          <app-error-state [error]="description" [retryable]="false" />
-        }
-        <button type="submit">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
-      </form>
-      <p><a routerLink="/auth/forgot-password">Forgotten your password?</a></p>
-      <p>
-        No account yet?
-        <a routerLink="/auth/register" queryParamsHandling="preserve">Create one</a>
-      </p>
-    </main>
+      <button appButton type="submit" variant="primary">
+        {{ busy() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+    <p><a routerLink="/auth/forgot-password">Forgotten your password?</a></p>
+    <p>
+      No account yet?
+      <a routerLink="/auth/register" queryParamsHandling="preserve">Create one</a>
+    </p>
   `,
+  host: { class: 'narrow-page stack' },
 })
 export class Login extends AuthForm {
   private readonly router = inject(Router);

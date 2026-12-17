@@ -7,48 +7,50 @@ import { Session } from '../../core/auth/session';
 import { failureOf } from '../../core/errors/api-error';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
+import { Button } from '../../shared/ui/button';
 import { AuthForm, fieldErrors, PASSWORD_HINT, passwordError } from './auth-form';
 
 @Component({
   selector: 'app-reset-password',
-  imports: [ErrorState, RouterLink, TextField],
+  imports: [Button, ErrorState, RouterLink, TextField],
   template: `
-    <main>
-      <h1>Choose a new password</h1>
-      <div role="status">
-        @if (done()) {
-          <p>Your password is changed. You are signed out on all devices.</p>
-        }
-      </div>
+    <h1>Choose a new password</h1>
+    <div role="status">
       @if (done()) {
-        <p><a routerLink="/auth/login">Sign in with the new password</a></p>
-      } @else {
-        <form method="post" novalidate (submit)="$event.preventDefault(); reset()">
-          <app-text-field
-            fieldId="code"
-            label="Code from the email"
-            autocomplete="one-time-code"
-            [control]="code"
-            [error]="errorOf('code')"
-          />
-          <app-text-field
-            fieldId="new-password"
-            label="New password"
-            type="password"
-            autocomplete="new-password"
-            [hint]="passwordHint"
-            [control]="password"
-            [error]="errorOf('new-password')"
-          />
-          @if (error(); as description) {
-            <app-error-state [error]="description" [retryable]="false" />
-          }
-          <button type="submit">{{ busy() ? 'Saving…' : 'Save password' }}</button>
-        </form>
-        <p><a routerLink="/auth/forgot-password">Send a new code</a></p>
+        <p>Your password is changed. You are signed out on all devices.</p>
       }
-    </main>
+    </div>
+    @if (done()) {
+      <p><a routerLink="/auth/login">Sign in with the new password</a></p>
+    } @else {
+      <form class="stack" method="post" novalidate (submit)="$event.preventDefault(); reset()">
+        <app-text-field
+          fieldId="code"
+          label="Code from the email"
+          autocomplete="one-time-code"
+          [control]="code"
+          [error]="errorOf('code')"
+        />
+        <app-text-field
+          fieldId="new-password"
+          label="New password"
+          type="password"
+          autocomplete="new-password"
+          [hint]="passwordHint"
+          [control]="password"
+          [error]="errorOf('new-password')"
+        />
+        @if (error(); as description) {
+          <app-error-state [error]="description" [retryable]="false" />
+        }
+        <button appButton type="submit" variant="primary">
+          {{ busy() ? 'Saving…' : 'Save password' }}
+        </button>
+      </form>
+      <p><a routerLink="/auth/forgot-password">Send a new code</a></p>
+    }
   `,
+  host: { class: 'narrow-page stack' },
 })
 export class ResetPassword extends AuthForm {
   private readonly api = inject(Api);

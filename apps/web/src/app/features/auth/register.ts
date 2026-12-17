@@ -11,6 +11,7 @@ import { Session } from '../../core/auth/session';
 import { failureOf } from '../../core/errors/api-error';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
+import { Button } from '../../shared/ui/button';
 import { AuthForm, emailError, fieldErrors, PASSWORD_HINT, passwordError } from './auth-form';
 
 // The rule of the API (auth/dto).
@@ -18,49 +19,50 @@ const USERNAME = /^[a-zA-Z0-9_]{3,50}$/;
 
 @Component({
   selector: 'app-register',
-  imports: [ErrorState, RouterLink, TextField],
+  imports: [Button, ErrorState, RouterLink, TextField],
   template: `
-    <main>
-      <h1>Create an account</h1>
-      <form method="post" novalidate (submit)="$event.preventDefault(); register()">
-        <app-text-field
-          fieldId="username"
-          label="Username"
-          autocomplete="username"
-          hint="3 to 50 letters, digits or underscores. Everyone can see it."
-          [control]="username"
-          [error]="errorOf('username')"
-        />
-        <p role="status">{{ availability() }}</p>
-        <app-text-field
-          fieldId="email"
-          label="Email address"
-          type="email"
-          autocomplete="email"
-          hint="We send a code to confirm it."
-          [control]="email"
-          [error]="errorOf('email')"
-        />
-        <app-text-field
-          fieldId="new-password"
-          label="Password"
-          type="password"
-          autocomplete="new-password"
-          [hint]="passwordHint"
-          [control]="password"
-          [error]="errorOf('new-password')"
-        />
-        @if (error(); as description) {
-          <app-error-state [error]="description" [retryable]="false" />
-        }
-        <button type="submit">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
-      </form>
-      <p>
-        Already have an account?
-        <a routerLink="/auth/login" queryParamsHandling="preserve">Sign in</a>
-      </p>
-    </main>
+    <h1>Create an account</h1>
+    <form class="stack" method="post" novalidate (submit)="$event.preventDefault(); register()">
+      <app-text-field
+        fieldId="username"
+        label="Username"
+        autocomplete="username"
+        hint="3 to 50 letters, digits or underscores. Everyone can see it."
+        [control]="username"
+        [error]="errorOf('username')"
+      />
+      <p role="status">{{ availability() }}</p>
+      <app-text-field
+        fieldId="email"
+        label="Email address"
+        type="email"
+        autocomplete="email"
+        hint="We send a code to confirm it."
+        [control]="email"
+        [error]="errorOf('email')"
+      />
+      <app-text-field
+        fieldId="new-password"
+        label="Password"
+        type="password"
+        autocomplete="new-password"
+        [hint]="passwordHint"
+        [control]="password"
+        [error]="errorOf('new-password')"
+      />
+      @if (error(); as description) {
+        <app-error-state [error]="description" [retryable]="false" />
+      }
+      <button appButton type="submit" variant="primary">
+        {{ busy() ? 'Creating account…' : 'Create account' }}
+      </button>
+    </form>
+    <p>
+      Already have an account?
+      <a routerLink="/auth/login" queryParamsHandling="preserve">Sign in</a>
+    </p>
   `,
+  host: { class: 'narrow-page stack' },
 })
 export class Register extends AuthForm {
   private readonly api = inject(Api);

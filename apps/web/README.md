@@ -45,6 +45,10 @@ put a token into storage, a URL or a log.
   refreshes and repeats the request once. A second 401 goes to the feature.
 - **`session.user()`** is the signed-in user or `null`. Drop user-specific state
   when it changes: the user may have signed out in another tab.
+- **`Account`** has the profile, and whether the user is an administrator
+  (`isAdmin()`) or creates or moderates a community (`moderates()`). The platform
+  role `moderator` grants nothing in the API, so it does not count. Use this to
+  decide what to show, not what is allowed.
 - **Guards** (`core/auth/guards.ts`): `canActivate: [signedInOnly]` sends guests to
   the login and back afterwards, `[guestOnly]` is for login and registration. They
   are for usability only; the API decides what is allowed.
@@ -127,7 +131,56 @@ nginx serves the client with a policy that allows scripts, styles, images and
 requests from its own origin only, and no inline scripts. The development server
 does not set it, so check a production build behind nginx when you add an
 external resource. Inlining critical CSS is off in `angular.json` because it
-relies on an inline event handler, which the policy blocks.
+relies on an inline event handler, which the policy blocks. For the same reason
+the script that applies the theme is a file, `public/theme.js`.
+
+## Design
+
+We build our own components on native HTML, with Angular Aria and the CDK for what
+HTML lacks. [Components of the web client](../../docs/architecture/web-components.md)
+has the reasons.
+
+### Tokens and themes
+
+`src/styles/_tokens.scss` defines colours, typography, spacing, radii and shadows as
+CSS custom properties. **Components use tokens only**, never a colour value:
+`color: var(--color-muted)`.
+
+- The theme follows the system. The user can override it in the header, which sets
+  `data-theme` on `<html>` and is remembered in the browser.
+- A new colour gets a value in both themes. It needs a contrast of 4.5:1 for text and
+  3:1 for controls; the comment in the file says against what.
+- Sizes are in `rem`, so that the font size set in the browser applies.
+
+### Pages
+
+The shell (`layout/shell.ts`) surrounds every page with the header, the notices and
+`<main>`.
+
+- A page has one `<h1>` in its static template and no `<main>`. After navigation the
+  shell moves the focus to the heading, so that screen readers announce the page.
+- `stack` (even distance between children) and `narrow-page` (forms, short texts) are
+  classes for the host: `host: { class: 'narrow-page stack' }`.
+- A feature adds its navigation entry in `layout/header.ts`, together with its first
+  page.
+- Every page works from a width of 320 px.
+
+### Shared components
+
+| Component | For |
+| --- | --- |
+| `<button appButton>`, `<a appButton>` | Buttons; `variant` is `secondary`, `primary`, `danger` or `quiet` |
+| `<app-text-field>` | A field with label, hint and error; `rows` makes it a text area |
+| `<app-dialog>` | A modal dialog |
+| `<app-avatar>` | The picture of a user or community; `MediaUrls` (`core/api`) gives the address |
+| `<app-loading-state>` with `<app-skeleton>` inside | Content that is loading |
+| `<app-empty-state>`, `<app-error-state>` | An empty list; a failure |
+
+`inject(Toasts).show('Post saved.')` (`core/toasts`) confirms something briefly. Errors
+belong next to the action instead, where they stay.
+
+Add a component when a feature needs it, and check it with the keyboard, in both
+themes and at 320 px.
 
 ## Rendering
 
