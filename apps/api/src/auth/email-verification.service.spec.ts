@@ -69,6 +69,7 @@ function harness() {
   }> = [];
   const resetInvalidated: string[] = [];
   const sent: OutboundMessage[] = [];
+  const announced: string[] = [];
 
   const execute = (sql: string, values: unknown[] = []) => {
     const v = values as string[];
@@ -175,6 +176,7 @@ function harness() {
   const auth = {
     passwordMatches: (password: string, stored: string) =>
       Promise.resolve(stored === `pw:${password}`),
+    announceSessionsChanged: (userId: string) => announced.push(userId),
   } as unknown as AuthService;
   const service = new EmailVerificationService(pool, email, auth);
   // The code is only in the email: read it back from there.
@@ -187,6 +189,7 @@ function harness() {
     tokens,
     changes,
     sent,
+    announced,
     resetInvalidated,
     codeIn,
     flush,
@@ -228,6 +231,24 @@ describe('email verification codes', () => {
     await expect(h.service.verify('unknown-code')).rejects.toThrow(
       INVALID_EMAIL_TOKEN_MESSAGE,
     );
+  });
+
+  // Token validation caches "unverified"; without this the account would be
+  // refused until the cache expires.
+  it('drops the cached sessions once a code is confirmed, not for a wrong one', async () => {
+    const h = harness();
+    await h.service.requestVerification('u-1');
+    await h.flush();
+    await expect(h.service.verify('unknown-code')).rejects.toThrow();
+    expect(h.announced).toEqual([]);
+    await h.service.verify(h.codeIn(h.sent[0])!);
+    expect(h.announced).toEqual(['u-1']);
+
+    await h.service.requestEmailChange('u-1', 'right', 'new@example.com');
+    await h.flush();
+    const change = h.sent.find(({ to }) => to === 'new@example.com')!;
+    await h.service.verify(h.codeIn(change)!);
+    expect(h.announced).toEqual(['u-1', 'u-1']);
   });
 
   it('expires, and a new request supersedes the earlier code', async () => {
