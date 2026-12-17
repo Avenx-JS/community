@@ -15,6 +15,7 @@ Run them from `apps/web`, after `npm install`.
 | `npm test` | Unit tests; watches for changes in a terminal |
 | `npm test -- --watch=false` | Unit tests, one run |
 | `npm run lint` | ESLint with Prettier; `npm run lint -- --fix` fixes what it can |
+| `npm run api:generate` | Regenerates the [API client](#the-generated-client); needs `npm install` in `apps/api`, but no database |
 
 ## Talking to the API
 
@@ -36,6 +37,46 @@ Sign-in uses the API's cookie mode: the refresh token is in an HttpOnly cookie, 
 access token only in memory. Read
 [Browser clients](../api/README.md#browser-clients-the-refresh-token-cookie) first,
 in particular why only one tab may refresh at a time.
+
+### The generated client
+
+`src/app/core/api/generated` is generated from the OpenAPI document of the API with
+[ng-openapi-gen](https://github.com/cyclosproject/ng-openapi-gen): one function per
+route and one interface per schema. It is committed, so the client builds without
+the API. **Never edit it by hand**; lint and formatting skip it.
+
+A call passes the function of the route to `Api`. Parameters and response are typed:
+
+```ts
+import { Api } from '../../core/api/generated/api';
+import { postsFindAll } from '../../core/api/generated/fn/posts/posts-find-all';
+
+private readonly api = inject(Api);
+
+const page = await this.api.invoke(postsFindAll, { sort: 'top', time: 'week' });
+page.items; // PostResponse[]
+```
+
+- **Finding a function:** `GET /posts` has the operation ID `Posts_findAll` in the API
+  documentation, so it is `postsFindAll` in `fn/posts/posts-find-all.ts`.
+- **Types** come from `generated/models`.
+- **No raw URLs.** Lint forbids `HttpClient` in `features`, `layout` and `shared`.
+  Code that several features need around a call belongs in `core`.
+- **Bundle size:** only imported functions are part of the build. That is why no file
+  exports all of them: the bundler could not drop the unused ones.
+
+**After a change to the API,** run `npm run api:generate` and commit the result with
+it. The "API client" workflow fails otherwise. If a type is wrong or imprecise, fix
+the OpenAPI decorators in `apps/api`, not the generated code.
+
+We chose ng-openapi-gen over two alternatives, compared on the real document
+(224 routes):
+
+| Generator | Result |
+| --- | --- |
+| ng-openapi-gen | Small readable files on top of `HttpClient`, so interceptors and testing tools work. No runtime dependency |
+| openapi-typescript | Types only, in one file of 21,000 lines. Every URL and request would still be written by hand |
+| @hey-api/openapi-ts | Brings its own client layer on top of `HttpClient`, all routes in one file, still below version 1 |
 
 ### Content Security Policy
 

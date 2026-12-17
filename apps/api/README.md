@@ -3598,6 +3598,13 @@ How the document is built, and what a new route needs:
   `RestrictedAccountResponse` 403 body instead. The 429 response is declared
   once, globally.
 
+The web client is generated from this document. After a change to a route or a
+schema, run `npm run api:generate` in `apps/web` and commit the result; CI fails
+otherwise ([the generated client](../web/README.md#the-generated-client)).
+`npm run openapi` writes the document alone, to `dist/openapi.json`. It uses Nest's
+preview mode, which instantiates no provider, so it needs no database or
+configuration.
+
 `src/common/swagger.spec.ts` builds the document from the full application
 and fails when a route is undocumented, lacks a summary, tag or typed success
 response, when bearer security does not match the route's `AuthGuard`, or

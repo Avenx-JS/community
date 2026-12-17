@@ -1,0 +1,9 @@
+import { provideHttpClient } from '@angular/common/http';
+import { EnvironmentProviders, makeEnvironmentProviders } from '@angular/core';
+import { provideApiConfiguration } from './generated/api-configuration';
+
+// The generated client below /api: nginx and the development server strip the
+// prefix (README.md, "Talking to the API").
+export function provideApi(): EnvironmentProviders {
+  return makeEnvironmentProviders([provideHttpClient(), provideApiConfiguration('/api')]);
+}
