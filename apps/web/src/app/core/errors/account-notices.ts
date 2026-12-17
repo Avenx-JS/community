@@ -23,13 +23,12 @@ export class AccountNotices {
     }
   }
 
-  /** Also for the `restriction` of a sign-in or refresh, which carries the ID. */
-  setRestriction(restriction: AccountRestriction): void {
+  /** Also for the `restriction` of a sign-in or refresh, which carries the ID; null if none. */
+  setRestriction(restriction: AccountRestriction | null): void {
     // A later 403 has no ID: keep the known one.
-    this.restrictionState.update((known) => ({
-      ...restriction,
-      id: restriction.id ?? known?.id ?? null,
-    }));
+    this.restrictionState.update(
+      (known) => restriction && { ...restriction, id: restriction.id ?? known?.id ?? null },
+    );
   }
 
   emailConfirmed(): void {

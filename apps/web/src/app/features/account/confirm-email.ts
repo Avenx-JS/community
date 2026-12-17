@@ -1,8 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { accountEmailRequestVerification } from '../../core/api/generated/fn/auth/account-email-request-verification';
 import { accountEmailVerify } from '../../core/api/generated/fn/auth/account-email-verify';
+import { safeReturnUrl } from '../../core/auth/return-url';
 import { AccountNotices } from '../../core/errors/account-notices';
 import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
@@ -10,7 +12,7 @@ import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
 
 @Component({
   selector: 'app-confirm-email',
-  imports: [ErrorState, ReactiveFormsModule],
+  imports: [ErrorState, ReactiveFormsModule, RouterLink],
   template: `
     <main>
       <h1>Confirm your email address</h1>
@@ -19,7 +21,9 @@ import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
           <p>{{ text }}</p>
         }
       </div>
-      @if (!confirmed()) {
+      @if (confirmed()) {
+        <p><a [routerLink]="next()">Continue</a></p>
+      } @else {
         <p>Posting, commenting and uploading need a confirmed address. We sent you a code.</p>
         <form (submit)="$event.preventDefault(); confirm()">
           <label for="code">Code from the email</label>
@@ -43,7 +47,12 @@ import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
 })
 export class ConfirmEmail {
   private readonly api = inject(Api);
+  private readonly router = inject(Router);
   private readonly notices = inject(AccountNotices);
+
+  /** From the query, for someone who registered on the way to a page. */
+  readonly returnUrl = input<string>();
+  protected readonly next = computed(() => this.router.parseUrl(safeReturnUrl(this.returnUrl())));
 
   protected readonly code = new FormControl('', { nonNullable: true });
   protected readonly busy = signal(false);
