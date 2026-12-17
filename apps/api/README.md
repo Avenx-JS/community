@@ -1887,10 +1887,77 @@ refresh-token family. `POST /auth/logout-all` requires a valid access token and
 revokes all sessions belonging to that user. Expired auth-session and
 refresh-token records can be purged with periodic database maintenance.
 
-Clients must protect both credentials, never place them in URLs or logs, and
-avoid persisting refresh tokens in browser local storage. Browser clients should
-keep credentials in memory until an appropriately protected cookie-based flow
-is available; native clients should use platform secure storage.
+Clients must protect both credentials and never place them in URLs or logs.
+Native clients should use platform secure storage. Browser clients use the
+cookie described next, and never local or session storage.
+
+### Browser clients: the refresh token cookie
+
+A browser client adds `"refreshTokenDelivery": "cookie"` to the body of
+`POST /auth/register`, `POST /auth/login` and `POST /auth/refresh`. The refresh
+token then travels only in a cookie that scripts cannot read, so an XSS cannot
+steal it, and a page reload does not sign the user out:
+
+```
+Set-Cookie: refresh_token=<token>; Path=/api/auth; Expires=<refreshTokenExpiresAt>; HttpOnly; Secure; SameSite=Strict
+```
+
+- **The response body has no `refreshToken`**; everything else is the same. Keep
+  the access token in memory and send it as a bearer token.
+- **`POST /auth/refresh` with `{ "refreshTokenDelivery": "cookie" }`** reads the
+  token from the cookie and sets its successor. Call it when the application
+  starts and when the access token has expired. Rotation, reuse detection, the
+  absolute 30-day lifetime and the rate limits are those of the JSON flow.
+- **No other route accepts the cookie as a credential.** Logout needs the bearer
+  token, so refresh first if it has expired.
+
+Without the field, or with `"body"`, the JSON flow described above applies
+unchanged and any cookie is ignored. The two never mix: a token read from the
+cookie is always answered with a cookie, and a `refreshToken` in the body
+together with `cookie` is `400`. So is a misspelled field or value, which is why
+the mode is a body field: a misspelled header would be ignored, and the token
+returned in the body.
+
+**Run one refresh at a time, across all tabs.** The tabs of a browser share the
+cookie. Two refreshes that send the same token look like a replayed token, and
+reuse detection revokes the session. Use the Web Locks API
+(`navigator.locks.request`) or an equivalent.
+
+| Status | When, in cookie mode |
+| --- | --- |
+| `400` | `refreshToken` is in the body as well |
+| `401` | Refresh only: no cookie, or an invalid, expired or reused token. The cookie is cleared |
+| `403` | Not a same-origin browser request (see below). The cookie is neither read nor cleared |
+
+**What clears the cookie.** Logout, logout-all, a password change or reset,
+ending the current session with `DELETE /auth/sessions/:id`, deleting the
+account, and a refresh answered with `401`. A session ended from another device
+is covered by the last one: its next refresh here fails. The auth routes send the
+clearing header only if the request carried the cookie. `DELETE /users/me` never
+receives the cookie and always sends it.
+
+**CSRF.** Only the three routes above act on the cookie mode, and they accept it
+from the API's own origin alone. `SameSite=Strict` keeps other sites out but not a
+sibling subdomain or another port, so the API also checks `Sec-Fetch-Site`, which
+browsers set and pages cannot: it must be `same-origin`. Where a browser omits it
+(old versions, and plain HTTP outside `localhost`), the host and port of `Origin`
+must equal `Host`, so a reverse proxy must pass `Host` on unchanged, port
+included. A request with neither header is refused. `CORS_ORIGINS` grants no
+exception: a web application on another origin cannot use the cookie. Register and
+login are checked too, or another site could sign a visitor in to an account of its
+choice.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AUTH_COOKIE_PATH` | `/api/auth` | The auth routes as the browser sees them. The default fits nginx and the web client's development server, which serve the API under `/api`; use `/auth` without a prefix. It must end in `/auth` |
+| `AUTH_COOKIE_SECURE` | `true` | `false` drops `Secure`, for development only: it fails startup with `NODE_ENV=production` |
+
+Any other value fails startup. With a wrong path the browser stores the cookie but
+never sends it, and every refresh is `401`.
+
+For local development over HTTP the defaults work in Chrome and Firefox, which
+treat `http://localhost` as secure. Set `AUTH_COOKIE_SECURE=false` for Safari, or
+to open the client through a LAN address.
 
 ### Changing your password
 
@@ -2589,7 +2656,9 @@ suspended and banned accounts: access to one's data does not depend on standing.
   bearer/refresh tokens, token hashes, and session identifiers. Encoded
   password hashes remain database-only. Access and refresh credentials appear
   only in the HTTPS authentication response to the requesting client and must
-  be stored securely by that client.
+  be stored securely by that client. In the
+  [cookie mode](#browser-clients-the-refresh-token-cookie) the refresh token is
+  in the `Set-Cookie` header only, never in the body.
 
 Login failures use the same `401` response for unknown accounts, incorrect
 passwords, and malformed stored hashes. Duplicate-registration errors use the
@@ -3463,8 +3532,9 @@ elsewhere. Requests without an `Origin` header remain usable for server-side
 clients; an unconfigured browser origin receives no CORS permission. CORS is
 not authentication or CSRF protection and does not block non-browser clients.
 
-Credentialed CORS is disabled because the API uses bearer tokens rather than
-cross-origin cookies. Preflight permits the configured API methods and the
+Credentialed CORS is disabled because the API uses bearer tokens, and its only
+cookie, the [refresh token of browser clients](#browser-clients-the-refresh-token-cookie),
+is limited to same-origin requests. Preflight permits the configured API methods and the
 `Authorization` and `Content-Type` request headers, and is cached for ten
 minutes. Browser clients should send bearer tokens explicitly; do not enable
 credentialed CORS or wildcard origins without a separately reviewed cookie and

@@ -9,6 +9,7 @@ import {
   Patch,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -17,8 +18,10 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { AllowRestricted } from '../auth/allow-restricted.decorator';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
+import { RefreshTokenCookie } from '../auth/refresh-token-cookie';
 import {
   ApiAuthenticated,
   ApiErrorResponses,
@@ -57,6 +60,7 @@ export class UsersController {
     private readonly accountDeletion: AccountDeletionService,
     private readonly userActivity: UserActivityService,
     private readonly autocomplete: UserAutocompleteService,
+    private readonly refreshCookie: RefreshTokenCookie,
   ) {}
 
   // The 'me' routes must stay above ':username', or Express would hand
@@ -125,14 +129,15 @@ export class UsersController {
     404: 'The account is already deleted.',
     409: 'The caller created a community that is not deleted and must delete it or transfer it (POST /communities/{name}/transfer) first.',
   })
-  deleteOwnAccount(
+  async deleteOwnAccount(
     @Req() request: AuthenticatedRequest,
     @Body() body: DeleteOwnAccountDto,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    return this.accountDeletion.deleteOwnAccount(
-      request.user.id,
-      body.password,
-    );
+    await this.accountDeletion.deleteOwnAccount(request.user.id, body.password);
+    // Always: the cookie is limited to the auth routes, so whether the
+    // browser has one is not visible here.
+    this.refreshCookie.clear(response);
   }
 
   // Above ':username', like 'me'. The username autocomplete is reserved at

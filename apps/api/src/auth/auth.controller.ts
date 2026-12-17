@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -11,15 +12,18 @@ import {
   Query,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
+  ApiExtraModels,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
@@ -29,6 +33,7 @@ import {
 } from '../common/openapi';
 import {
   AuthTokensResponse,
+  CookieAuthTokensResponse,
   PasswordForgotResponse,
   SessionListResponse,
 } from './auth.responses';
@@ -39,12 +44,16 @@ import { AuthGuard } from './auth.guard';
 import type { AuthenticatedRequest } from './auth.guard';
 import { AllowRestricted } from './allow-restricted.decorator';
 import { AuthService } from './auth.service';
+import type { AuthResponse } from './auth.service';
+import { RefreshTokenCookie } from './refresh-token-cookie';
+import type { CookieAuthResponse } from './refresh-token-cookie';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import type { RefreshTokenDelivery } from './dto/refresh-token-delivery.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { NameAvailabilityService } from '../common/name-availability.service';
 import {
@@ -55,13 +64,40 @@ import {
 export const PASSWORD_FORGOT_MESSAGE =
   'If that address has an account, a password reset email has been sent.';
 
+// Set on the answers of register, login and refresh.
+const tokensResponse = {
+  description:
+    'With refreshTokenDelivery cookie, the body has no refreshToken: it is ' +
+    'in the Set-Cookie header.',
+  schema: {
+    anyOf: [
+      { $ref: getSchemaPath(AuthTokensResponse) },
+      { $ref: getSchemaPath(CookieAuthTokensResponse) },
+    ],
+  },
+  headers: {
+    'Set-Cookie': {
+      description:
+        'refresh_token, only with refreshTokenDelivery cookie: HttpOnly, ' +
+        'Secure, SameSite=Strict, limited to the auth routes, expiring at ' +
+        'refreshTokenExpiresAt.',
+      schema: { type: 'string' as const },
+    },
+  },
+};
+const COOKIE_FORBIDDEN =
+  'refreshTokenDelivery is cookie, and the request is not a same-origin ' +
+  'browser request.';
+
 @ApiTags('auth')
+@ApiExtraModels(AuthTokensResponse, CookieAuthTokensResponse)
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly nameAvailability: NameAvailabilityService,
     private readonly authService: AuthService,
     private readonly authRateLimitService: AuthRateLimitService,
+    private readonly refreshCookie: RefreshTokenCookie,
   ) {}
 
   // Public: registration reveals the same, after a whole form. Its own
@@ -89,16 +125,19 @@ export class AuthController {
     summary: 'Register an account',
     description: 'Rate limited per client IP, username, and email.',
   })
-  @ApiCreatedResponse({ type: AuthTokensResponse })
+  @ApiCreatedResponse(tokensResponse)
   @ApiErrorResponses({
     400: 'Invalid registration data, or a reserved username (GET /auth/username-available tells beforehand).',
+    403: COOKIE_FORBIDDEN,
     409: 'Registration could not be completed.',
   })
   async register(
     @Body() body: RegisterDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ) {
+  ): Promise<AuthResponse | CookieAuthResponse> {
+    const { refreshTokenDelivery, ...input } = body;
+    this.assertDeliveryAllowed(request, refreshTokenDelivery);
     await this.enforceRateLimit(
       response,
       this.authRateLimitService.enforceRegistration(
@@ -107,7 +146,11 @@ export class AuthController {
         body.email,
       ),
     );
-    return this.authService.register(body, clientOrigin(request));
+    return this.deliver(
+      response,
+      await this.authService.register(input, clientOrigin(request)),
+      refreshTokenDelivery,
+    );
   }
 
   @Post('login')
@@ -121,8 +164,8 @@ export class AuthController {
       'restriction, and the session reaches only the routes available to ' +
       'restricted accounts.',
   })
-  @ApiOkResponse({ type: AuthTokensResponse })
-  @ApiErrorResponses({ 400: 'Invalid login data.' })
+  @ApiOkResponse(tokensResponse)
+  @ApiErrorResponses({ 400: 'Invalid login data.', 403: COOKIE_FORBIDDEN })
   @ApiUnauthorizedResponse({
     type: ErrorResponse,
     description: 'Invalid credentials.',
@@ -131,7 +174,9 @@ export class AuthController {
     @Body() body: LoginDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ) {
+  ): Promise<AuthResponse | CookieAuthResponse> {
+    const { refreshTokenDelivery, ...input } = body;
+    this.assertDeliveryAllowed(request, refreshTokenDelivery);
     await this.enforceRateLimit(
       response,
       this.authRateLimitService.enforceLogin(
@@ -139,7 +184,11 @@ export class AuthController {
         body.identifier,
       ),
     );
-    return this.authService.login(body, clientOrigin(request));
+    return this.deliver(
+      response,
+      await this.authService.login(input, clientOrigin(request)),
+      refreshTokenDelivery,
+    );
   }
 
   @Post('refresh')
@@ -149,27 +198,51 @@ export class AuthController {
     description:
       'Exchanges a refresh token for a new token pair. Each refresh token ' +
       'is single-use; presenting a used one revokes the whole session. ' +
-      'restriction is present while the account is suspended or banned.',
+      'restriction is present while the account is suspended or banned. ' +
+      'With refreshTokenDelivery cookie, the token is read from the cookie ' +
+      'and the new one set there; a 401 clears it.',
   })
-  @ApiOkResponse({ type: AuthTokensResponse })
-  @ApiErrorResponses({ 400: 'Invalid refresh token format.' })
+  @ApiOkResponse(tokensResponse)
+  @ApiErrorResponses({
+    400:
+      'Invalid refresh token format, or a refreshToken together with ' +
+      'refreshTokenDelivery cookie.',
+    403: COOKIE_FORBIDDEN,
+  })
   @ApiUnauthorizedResponse({
     type: ErrorResponse,
-    description: 'Invalid, expired, or reused refresh token.',
+    description: 'Missing cookie, or invalid, expired, or reused token.',
   })
   async refresh(
     @Body() body: RefreshDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ) {
+  ): Promise<AuthResponse | CookieAuthResponse> {
+    const { refreshTokenDelivery } = body;
+    this.assertDeliveryAllowed(request, refreshTokenDelivery);
+    const refreshToken = this.presentedRefreshToken(body, request);
     await this.enforceRateLimit(
       response,
       this.authRateLimitService.enforceRefresh(
         this.clientIp(request),
-        body.refreshToken,
+        refreshToken,
       ),
     );
-    return this.authService.refresh(body.refreshToken, clientOrigin(request));
+    try {
+      return this.deliver(
+        response,
+        await this.authService.refresh(refreshToken, clientOrigin(request)),
+        refreshTokenDelivery,
+      );
+    } catch (error) {
+      if (
+        refreshTokenDelivery === 'cookie' &&
+        error instanceof UnauthorizedException
+      ) {
+        this.refreshCookie.clear(response);
+      }
+      throw error;
+    }
   }
 
   @Post('logout')
@@ -182,8 +255,12 @@ export class AuthController {
   })
   @ApiAuthenticated({ allowRestricted: true })
   @ApiNoContentResponse({ description: 'The current session is revoked.' })
-  async logout(@Req() request: AuthenticatedRequest): Promise<void> {
+  async logout(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
     await this.authService.logout(request.accessToken);
+    this.refreshCookie.clearIfSent(request, response);
   }
 
   @Get('sessions')
@@ -227,8 +304,16 @@ export class AuthController {
   async revokeSession(
     @Param('id', new SafeRouteParamPipe('id')) id: string,
     @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
+    // Asked first: afterwards the session is gone.
+    const endsThisSession =
+      this.refreshCookie.read(request) !== null &&
+      (await this.authService.isCurrentSession(request.accessToken, id));
     await this.authService.revokeSession(request.user.id, id);
+    if (endsThisSession) {
+      this.refreshCookie.clear(response);
+    }
   }
 
   @Post('logout-all')
@@ -243,8 +328,12 @@ export class AuthController {
   @ApiNoContentResponse({
     description: 'All sessions of the user are revoked.',
   })
-  async logoutAll(@Req() request: AuthenticatedRequest): Promise<void> {
+  async logoutAll(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
     await this.authService.logoutAll(request.user.id);
+    this.refreshCookie.clearIfSent(request, response);
   }
 
   @Post('password/change')
@@ -293,6 +382,7 @@ export class AuthController {
       body.current_password,
       body.new_password,
     );
+    this.refreshCookie.clearIfSent(request, response);
   }
 
   @Post('password/forgot')
@@ -358,6 +448,45 @@ export class AuthController {
       ),
     );
     await this.authService.resetPassword(body.token, body.new_password);
+    this.refreshCookie.clearIfSent(request, response);
+  }
+
+  private assertDeliveryAllowed(
+    request: Request,
+    delivery: RefreshTokenDelivery | undefined,
+  ): void {
+    if (delivery === 'cookie') {
+      this.refreshCookie.assertSameOrigin(request);
+    }
+  }
+
+  private deliver(
+    response: Response,
+    session: AuthResponse,
+    delivery: RefreshTokenDelivery | undefined,
+  ): AuthResponse | CookieAuthResponse {
+    return delivery === 'cookie'
+      ? this.refreshCookie.deliver(response, session)
+      : session;
+  }
+
+  // From exactly one place. A token from the cookie is thereby always
+  // answered with a cookie, never with a token in the body.
+  private presentedRefreshToken(body: RefreshDto, request: Request): string {
+    if (body.refreshTokenDelivery !== 'cookie') {
+      // Present: RefreshDto requires it in this mode.
+      return body.refreshToken!;
+    }
+    if (body.refreshToken !== undefined) {
+      throw new BadRequestException(
+        'refreshToken must not be sent with refreshTokenDelivery cookie',
+      );
+    }
+    const token = this.refreshCookie.read(request);
+    if (token === null) {
+      throw new UnauthorizedException('Refresh token cookie required');
+    }
+    return token;
   }
 
   private clientIp(request: Request): string {
