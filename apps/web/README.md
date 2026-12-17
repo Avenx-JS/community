@@ -78,6 +78,29 @@ We chose ng-openapi-gen over two alternatives, compared on the real document
 | openapi-typescript | Types only, in one file of 21,000 lines. Every URL and request would still be written by hand |
 | @hey-api/openapi-ts | Brings its own client layer on top of `HttpClient`, all routes in one file, still below version 1 |
 
+### Errors
+
+Every failed API call throws an `ApiError` (`core/errors`). Its `failure.kind`
+says what happened; nothing else in the app looks at status codes or bodies.
+
+| `kind` | From | Who reacts |
+| --- | --- | --- |
+| `unauthenticated` | 401 | the session handling |
+| `restricted` | 403 with `type` | globally: a notice on every page, linking to `/account/restricted` |
+| `email-unverified` | 403 with `reason: email_unverified` | globally: a notice linking to `/account/confirm-email` |
+| `forbidden` | any other 403, including a ban from one community | the feature |
+| `validation`, `conflict`, `not-found` | 400; 409; 404 and 410 | the feature |
+| `rate-limited` | 429 | the feature; the text says how long to wait |
+| `network`, `server`, `unexpected` | no answer; 5xx; anything else | the feature |
+
+- The global cases are thrown as well, so that the feature can leave its loading
+  state. They do not redirect: the user would lose what they were writing.
+- `describeError(error)` gives the text for the user. Show it with
+  `<app-error-state>` (`shared/states`), which screen readers announce. Never show
+  text from the server: `messages` and `details` are for the code.
+- Nothing is repeated automatically. A retry is always a click by the user.
+- `shared/states` also has `<app-loading-state>` and `<app-empty-state>`.
+
 ### Content Security Policy
 
 nginx serves the client with a policy that allows scripts, styles, images and
@@ -103,8 +126,8 @@ src/app/
   core/      auth, API client, interceptors, guards, error handling
   layout/    shell, header, navigation
   shared/    reusable UI components, pipes
-  features/  home, not-found, auth, feed, communities, posts, notifications,
-             modmail, moderation, admin
+  features/  home, not-found, auth, account, feed, communities, posts,
+             notifications, modmail, moderation, admin
 ```
 
 This is the agreed layout, not a list of what exists: a folder is created

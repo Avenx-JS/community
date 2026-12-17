@@ -8,6 +8,10 @@ export const routes: Routes = [
     pathMatch: 'full',
     loadChildren: () => import('./features/home/home.routes').then((m) => m.homeRoutes),
   },
+  {
+    path: 'account',
+    loadChildren: () => import('./features/account/account.routes').then((m) => m.accountRoutes),
+  },
   // Must stay last: it matches everything.
   {
     path: '**',
