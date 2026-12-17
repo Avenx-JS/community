@@ -33,10 +33,29 @@ write a host into the client.
 
 No route of the client may start with `/api`.
 
-Sign-in uses the API's cookie mode: the refresh token is in an HttpOnly cookie, the
-access token only in memory. Read
-[Browser clients](../api/README.md#browser-clients-the-refresh-token-cookie) first,
-in particular why only one tab may refresh at a time.
+### Session
+
+`Session` (`core/auth`) knows who is signed in. It uses the API's
+[cookie mode](../api/README.md#browser-clients-the-refresh-token-cookie): the
+refresh token is in an HttpOnly cookie, the access token only in memory. Never
+put a token into storage, a URL or a log.
+
+- **Features need not care about tokens.** The session interceptor waits for the
+  session to be restored, adds the token to API requests only, and after a 401
+  refreshes and repeats the request once. A second 401 goes to the feature.
+- **`session.user()`** is the signed-in user or `null`. Drop user-specific state
+  when it changes: the user may have signed out in another tab.
+- **Guards** (`core/auth/guards.ts`): `canActivate: [signedInOnly]` sends guests to
+  the login and back afterwards, `[guestOnly]` is for login and registration. They
+  are for usability only; the API decides what is allowed.
+- **Return URLs** come from the address bar. Pass them through `safeReturnUrl`.
+
+All tabs share one session, and a refresh replaces the access token of every tab.
+So anything that changes the cookie belongs into `Session`, where it runs under a
+lock (Web Locks) and tells the other tabs (`BroadcastChannel`). A request that
+refreshes outside of it can sign the user out, because the API takes a refresh token
+used twice for a stolen one. Browsers offer locks only over HTTPS and on
+`localhost`.
 
 ### The generated client
 
@@ -85,7 +104,7 @@ says what happened; nothing else in the app looks at status codes or bodies.
 
 | `kind` | From | Who reacts |
 | --- | --- | --- |
-| `unauthenticated` | 401 | the session handling |
+| `unauthenticated` | 401 | the session interceptor refreshes first; if that fails, the session ends |
 | `restricted` | 403 with `type` | globally: a notice on every page, linking to `/account/restricted` |
 | `email-unverified` | 403 with `reason: email_unverified` | globally: a notice linking to `/account/confirm-email` |
 | `forbidden` | any other 403, including a ban from one community | the feature |
@@ -98,7 +117,8 @@ says what happened; nothing else in the app looks at status codes or bodies.
 - `describeError(error)` gives the text for the user. Show it with
   `<app-error-state>` (`shared/states`), which screen readers announce. Never show
   text from the server: `messages` and `details` are for the code.
-- Nothing is repeated automatically. A retry is always a click by the user.
+- Nothing is repeated automatically, except once after a 401 (see
+  [Session](#session)). Any other retry is a click by the user.
 - `shared/states` also has `<app-loading-state>` and `<app-empty-state>`.
 
 ### Content Security Policy

@@ -1,15 +1,24 @@
-import { ApplicationRef } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { provideApi } from './core/api/provide-api';
+import { Session } from './core/auth/session';
 import { AccountNotices } from './core/errors/account-notices';
 
 describe('App', () => {
-  async function open(url: string): Promise<HTMLElement> {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), provideApi()] });
+  async function open(url: string, username?: string): Promise<HTMLElement> {
+    const session = {
+      user: signal(username ? { id: 'u-1', username } : null),
+      settled: signal(true),
+      restoreError: signal(null),
+      restored: () => Promise.resolve(),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideApi(), { provide: Session, useValue: session }],
+    });
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl(url);
     await fixture.whenStable();
@@ -37,9 +46,20 @@ describe('App', () => {
     ['/account/restricted', 'Restricted account'],
     ['/account/confirm-email', 'Confirm your email address'],
   ])('opens %s', async (url, heading) => {
-    const page = await open(url);
+    const page = await open(url, 'sam');
     expect(page.querySelector('h1')?.textContent).toBe(heading);
     expect(TestBed.inject(Title).getTitle()).toBe(`${heading} | Avenx.js Community`);
+  });
+
+  it('offers signing in and out on every page', async () => {
+    const guest = await open('/does-not-exist');
+    expect(guest.querySelector('nav a')?.getAttribute('href')).toBe(
+      '/auth/login?returnUrl=%2Fdoes-not-exist',
+    );
+    TestBed.resetTestingModule();
+    const user = await open('/', 'sam');
+    expect(user.querySelector('nav')?.textContent).toContain('Signed in as sam');
+    expect(user.querySelector('nav button')?.textContent).toBe('Sign out');
   });
 
   it('shows the home page at /', async () => {
@@ -53,7 +73,7 @@ describe('App', () => {
     const page = await open(url);
 
     expect(page.querySelector('h1')?.textContent).toBe('Page not found');
-    expect(page.querySelector('a')?.getAttribute('href')).toBe('/');
+    expect(page.querySelector('main a')?.getAttribute('href')).toBe('/');
     expect(TestBed.inject(Title).getTitle()).toBe('Page not found | Avenx.js Community');
     expect(TestBed.inject(Router).url).toBe(url);
   });
