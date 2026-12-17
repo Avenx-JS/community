@@ -45,6 +45,16 @@ does not set it, so check a production build behind nginx when you add an
 external resource. Inlining critical CSS is off in `angular.json` because it
 relies on an inline event handler, which the policy blocks.
 
+## Rendering
+
+Public pages will be rendered on the server, as a guest, and everything else in the
+browser. This is decided but not set up yet; today every page is rendered in the
+browser. Until then, write code that could run on a server: no `window`,
+`document` or storage outside `afterNextRender` or an `isPlatformBrowser` check.
+
+[Rendering of the web client](../../docs/architecture/web-rendering.md) has the
+reasons, the list of pages and the rules for private and removed content.
+
 ## Structure
 
 ```
