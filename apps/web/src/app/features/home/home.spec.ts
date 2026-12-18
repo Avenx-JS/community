@@ -1,7 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PostResponse } from '../../core/api/generated/models';
 import { provideApi } from '../../core/api/provide-api';
@@ -205,12 +205,132 @@ describe('Home', () => {
     });
   });
 
+  describe('without a choice in the address', () => {
+    const noFeed = async (subscriptions: number, url = '/') => {
+      user.set({ id: 'u-1', username: 'sam' });
+      const opened = await open(url);
+      const feed = opened.request();
+      expect(feed.request.url).toBe('/api/feed');
+      feed.flush(list([]));
+      await opened.settle();
+      const check = opened.request();
+      expect(check.request.urlWithParams).toBe('/api/subscriptions?limit=1');
+      check.flush({ items: [], total: subscriptions, page: 1, limit: 1 });
+      await opened.settle();
+      return opened;
+    };
+
+    it('starts users without subscriptions on the public posts', async () => {
+      const { request, settle, titles, page } = await noFeed(0, '/?sort=hot');
+      expect(TestBed.inject(Router).url).toBe('/?sort=hot&source=public');
+      const call = request();
+      expect(call.request.url).toBe('/api/posts');
+      expect(page.querySelector('app-empty-state')).toBeNull();
+      call.flush(list([post('p-1')]));
+      await settle();
+      expect(titles()).toEqual(['Title of p-1']);
+      // Their feed stays within reach, which takes a choice in the address.
+      const own = page.querySelector('nav[aria-label=Show] a')!;
+      expect(own.textContent).toBe('Subscriptions');
+      expect(own.getAttribute('href')).toContain('source=subscriptions');
+    });
+
+    it('keeps the empty feed of a user with subscriptions', async () => {
+      const { http, page } = await noFeed(2);
+      http.expectNone(() => true);
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(page.querySelector('app-empty-state a')).not.toBeNull();
+    });
+
+    it('keeps the posts of a page from the server on the way', async () => {
+      settled.set(false);
+      presumedGuest.set(true);
+      const { request, settle, titles, page } = await open();
+      request().flush(list([post('p-1')]));
+      await settle();
+      user.set({ id: 'u-1', username: 'sam' });
+      settled.set(true);
+      presumedGuest.set(false);
+      await settle();
+      request().flush(list([]));
+      await settle();
+      request().flush({ items: [], total: 0, page: 1, limit: 1 });
+      await settle();
+      const call = request();
+      expect(call.request.url).toBe('/api/posts');
+      expect(titles()).toEqual(['Title of p-1']);
+      expect(page.querySelector('app-loading-state')).toBeNull();
+      call.flush(list([post('p-1', { own_vote: 1 })]));
+      await settle();
+      expect(titles()).toEqual(['Title of p-1']);
+    });
+
+    it('does not call a user back who has left meanwhile', async () => {
+      user.set({ id: 'u-1', username: 'sam' });
+      const { harness, request, settle } = await open();
+      request().flush(list([]));
+      await settle();
+      const check = request();
+      await harness.navigateByUrl('/elsewhere');
+      check.flush({ items: [], total: 0, page: 1, limit: 1 });
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/elsewhere');
+    });
+  });
+
+  it.each([
+    ['subscriptions', 'the communities you subscribe to'],
+    ['following', 'the people you follow'],
+    ['all', 'your communities and the people you follow'],
+  ])('leads from an empty feed (source=%s) to the public posts', async (source, reason) => {
+    user.set({ id: 'u-1', username: 'sam' });
+    const { harness, request, settle, text, titles, page } = await open(
+      `/?sort=hot&source=${source}`,
+    );
+    document.body.append(harness.fixture.nativeElement as HTMLElement);
+    request().flush(list([]));
+    await settle();
+    expect(text()).toContain(reason);
+
+    const link = page.querySelector<HTMLAnchorElement>('app-empty-state a')!;
+    expect(link.textContent.trim()).toBe('Show all public posts');
+    expect(link.getAttribute('href')).toContain('source=public');
+    link.focus();
+    link.click();
+    await settle();
+    // The choice is in the address, next to the order.
+    expect(TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams).toEqual({
+      sort: 'hot',
+      source: 'public',
+    });
+    const call = request();
+    expect(call.request.url).toBe('/api/posts');
+    expect(call.request.params.toString()).toBe('page=1&limit=20&sort=hot');
+    call.flush(list([post('p-1')]));
+    await settle();
+    expect(titles()).toEqual(['Title of p-1']);
+    expect(page.querySelector('nav[aria-label=Show] [aria-current]')?.textContent).toBe('Public');
+    const heading = page.querySelector('h1')!;
+    expect(heading.textContent).toBe('Posts');
+    // The link is gone, and must not take the focus with it.
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('offers no way out where there is none', async () => {
+    user.set({ id: 'u-1', username: 'sam' });
+    const { request, settle, text, page } = await open('/?source=public');
+    request().flush(list([]));
+    await settle();
+    expect(text()).toContain('No posts yet.');
+    expect(page.querySelector('app-empty-state a')).toBeNull();
+  });
+
   it('says when there is nothing, and when loading failed', async () => {
     user.set({ id: 'u-1', username: 'sam' });
     const { request, settle, text, page } = await open('/?source=following');
     request().flush(list([]));
     await settle();
-    expect(text()).toContain('No posts from the people you follow.');
+    expect(text()).toContain('posts from the people you follow, and there are none');
 
     page.querySelector<HTMLAnchorElement>('nav[aria-label=Show] a')!.click();
     await settle();

@@ -28,10 +28,11 @@ describe('App', () => {
     });
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl(url);
-    // The home page lists posts: an empty list, or whenStable would wait for it.
+    // The home page lists posts: answer, or whenStable would wait for it. Not with a
+    // total of 0, after which it would ask for the subscriptions.
     await new Promise((resolve) => setTimeout(resolve));
     for (const request of TestBed.inject(HttpTestingController).match(() => true)) {
-      request.flush({ items: [], total: 0, page: 1, limit: 20, sort: 'new' });
+      request.flush({ items: [], total: 1, page: 1, limit: 20, sort: 'new' });
     }
     await fixture.whenStable();
     return fixture.nativeElement as HTMLElement;

@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   AUTHOR,
   COMMENT_TEXT,
+  NEWCOMER,
   PASSWORD,
   POST_TEXT,
   POST_TITLE,
@@ -16,10 +17,10 @@ test.describe.configure({ mode: 'serial' });
 const MY_COMMENT = 'Mine are still green. Written by the end-to-end test.';
 const MY_REPLY = 'A reply, from the end-to-end test.';
 
-async function signIn(page: Page): Promise<void> {
+async function signIn(page: Page, { username } = READER): Promise<void> {
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
-  await main.getByLabel('Username or email address').fill(READER.username);
+  await main.getByLabel('Username or email address').fill(username);
   await main.getByLabel('Password').fill(PASSWORD);
   await main.getByRole('button', { name: 'Sign in' }).click();
 }
@@ -100,13 +101,13 @@ test('a signed-in reader accepts the rules, votes, comments and replies, and it 
 test('the address keeps the feed controls', async ({ page }) => {
   await page.goto('/auth/login');
   await signIn(page);
-  await page.getByRole('link', { name: 'All', exact: true }).click();
+  await page.getByRole('link', { name: 'Both', exact: true }).click();
   await expect(page).toHaveURL(/source=all/);
   await page.getByRole('link', { name: 'Top', exact: true }).click();
   await expect(page).toHaveURL(/sort=top/);
 
   await page.reload();
-  await expect(page.getByRole('link', { name: 'All', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Both', exact: true })).toHaveAttribute(
     'aria-current',
     'true',
   );
@@ -118,4 +119,24 @@ test('the address keeps the feed controls', async ({ page }) => {
 
   await page.goBack();
   await expect(page).not.toHaveURL(/sort=top/);
+});
+
+test('a newcomer starts on the public posts', async ({ page }) => {
+  await page.goto('/auth/login');
+  await signIn(page, NEWCOMER);
+  await expect(page).toHaveURL(/source=public/);
+  await expect(page.getByRole('link', { name: POST_TITLE })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Subscriptions', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Show all public posts' })).toBeVisible();
+});
+
+test('an empty feed leads to the public posts', async ({ page }) => {
+  await page.goto('/auth/login');
+  await signIn(page);
+  // The reader follows nobody.
+  await page.getByRole('link', { name: 'Following', exact: true }).click();
+  await page.getByRole('link', { name: 'Show all public posts' }).click();
+  await expect(page).toHaveURL(/source=public/);
+  await expect(page.getByRole('link', { name: POST_TITLE })).toBeVisible();
 });
