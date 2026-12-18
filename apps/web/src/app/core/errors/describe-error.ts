@@ -53,9 +53,8 @@ function messageFor(failure: ApiFailure): string {
 // The causes of a 403 that the API names, and that a user can understand.
 const FORBIDDEN_REASONS: Readonly<Record<string, string>> = {
   community_banned: 'You are banned from this community.',
-  // Accepting the rules has no page yet (issue #130).
-  community_rules_not_accepted:
-    'This community asks you to accept its rules first, which is not possible here yet.',
+  // After RulesConsent (core/rules) has asked, and the user has not accepted.
+  community_rules_not_accepted: 'You have to accept the rules of this community first.',
   // The API does not say who blocked whom, and neither do we.
   user_blocked: 'This is not possible because one of you has blocked the other.',
   private_community: 'Only members of this community can see this.',

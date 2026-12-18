@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { AUTHOR, COMMENT_TEXT, PASSWORD, POST_TEXT, POST_TITLE, READER } from './support/data.ts';
+import {
+  AUTHOR,
+  COMMENT_TEXT,
+  PASSWORD,
+  POST_TEXT,
+  POST_TITLE,
+  READER,
+  RULE,
+} from './support/data.ts';
 
 // From reading as a guest to a published comment, against the real API.
 // The tests build on each other: one database, in this order.
@@ -47,7 +55,9 @@ test('a guest who votes signs in first, and comes back to the post', async ({ pa
   await expect(page).toHaveURL(postUrl);
 });
 
-test('a signed-in reader votes, comments and replies, and it all stays', async ({ page }) => {
+test('a signed-in reader accepts the rules, votes, comments and replies, and it all stays', async ({
+  page,
+}) => {
   await page.goto('/auth/login');
   await signIn(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Your feed' })).toBeVisible();
@@ -58,6 +68,11 @@ test('a signed-in reader votes, comments and replies, and it all stays', async (
     .getByRole('group', { name: 'Vote on the post' })
     .getByRole('button', { name: 'Upvote' });
   await upvote.click();
+  const rules = page.getByRole('dialog', { name: /^Rules of/ });
+  await expect(rules.getByRole('heading', { name: RULE })).toBeVisible();
+  await rules.getByRole('button', { name: 'Accept the rules' }).click();
+  await expect(rules).toBeHidden();
+  // The vote goes out without another click.
   await expect(upvote).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByLabel('Your comment').fill(MY_COMMENT);

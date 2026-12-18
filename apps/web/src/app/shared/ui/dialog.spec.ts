@@ -17,6 +17,19 @@ class Host {
 }
 
 describe('Dialog', () => {
+  it('has the same ID in every rendering, and its own within a page', () => {
+    const id = () => {
+      const fixture = TestBed.createComponent(Host);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('h2')!.id;
+    };
+    const first = [id(), id()];
+    expect(first[0]).not.toBe(first[1]);
+    // Another application, as for the next visitor on the server.
+    TestBed.resetTestingModule();
+    expect([id(), id()]).toEqual(first);
+  });
+
   it('opens as a modal, and closes with the button and with Escape', async () => {
     const fixture = TestBed.createComponent(Host);
     const { open } = fixture.componentInstance;

@@ -9,11 +9,12 @@ import {
   POST_TITLE,
   PASSWORD,
   READER,
+  RULE,
 } from './data.ts';
 
-async function call<T>(path: string, body: object, token?: string): Promise<T> {
+async function call<T>(path: string, body: object, token?: string, method = 'POST'): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
-    method: 'POST',
+    method,
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -21,7 +22,7 @@ async function call<T>(path: string, body: object, token?: string): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error(`POST ${path}: ${response.status} ${await response.text()}`);
+    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
@@ -61,4 +62,5 @@ export default async function seed(): Promise<void> {
   );
   await call(`/posts/${post.id}/comments`, { content: COMMENT_TEXT }, author);
   await call(`/communities/${COMMUNITY}/subscribe`, {}, reader);
+  await call(`/communities/${COMMUNITY}/rules`, { items: [{ title: RULE }] }, author, 'PUT');
 }
