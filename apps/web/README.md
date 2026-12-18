@@ -130,6 +130,22 @@ says what happened; nothing else in the app looks at status codes or bodies.
   [Session](#session)). Any other retry is a click by the user.
 - `shared/states` also has `<app-loading-state>` and `<app-empty-state>`.
 
+### Community rules
+
+A community can publish rules. Until a user has accepted the current version, the API
+refuses votes, comments, posts and joining with a `403`
+(`reason: community_rules_not_accepted`). Wrap every such request in
+`RulesConsent.run` (`core/rules`):
+
+```ts
+await this.rules.run(() => this.api.invoke(postsAddComment, params));
+```
+
+After that refusal it opens a dialog with the rules, and repeats the request once the
+user has accepted them. If they do not, `run` throws the refusal like any other error.
+Withdrawing a vote, deleting, editing and reporting need no acceptance. The dialog
+accepts the version it shows; if a newer one exists, it shows that one first.
+
 ### Content Security Policy
 
 nginx serves the client with a policy that allows scripts, styles, images and
@@ -268,7 +284,7 @@ and a MySQL 8 server whose user may create and drop databases, given as for the 
    because the run drops it;
 2. starts the API on port 3100 and `ng serve` on port 4300, which proxies `/api`
    there (`e2e/proxy.conf.json`), so that both run beside the development servers;
-3. creates two accounts, a community, a post and a comment through the API
+3. creates two accounts, a community with a rule, a post and a comment through the API
    (`e2e/support/seed.ts`). Only the email confirmation is set in the database;
 4. runs the tests one after another: they share the database.
 

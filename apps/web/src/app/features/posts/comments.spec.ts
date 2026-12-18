@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { PostResponse } from '../../core/api/generated/models';
 import { provideApi } from '../../core/api/provide-api';
 import { Session } from '../../core/auth/session';
+import { RulesConsent } from '../../core/rules/rules-consent';
 import { Toasts } from '../../core/toasts/toasts';
 import { Comments } from './comments';
 import { comment, page, post, reply } from './testing';
@@ -180,6 +181,27 @@ describe('Comments', () => {
     await settle();
     expect(element.querySelector('[role=alert]')).not.toBeNull();
     expect(element.querySelector('textarea')!.value).toBe('Hello');
+  });
+
+  it('publishes the comment once the user has accepted the rules', async () => {
+    const { tree, http, settle, write, contents } = await open();
+    tree().flush({ comments: [] });
+    await settle();
+    await write('Hello');
+    http
+      .expectOne('/api/posts/p-1/comments')
+      .flush(
+        { reason: 'community_rules_not_accepted', community: 'gardening', current_version: 1 },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    await settle();
+    TestBed.inject(RulesConsent).request()!.answer(true);
+    await settle();
+    const call = http.expectOne('/api/posts/p-1/comments');
+    expect(call.request.body).toEqual({ content: 'Hello' });
+    call.flush(comment('c-9', { content: 'Hello' }));
+    await settle();
+    expect(contents()).toEqual(['Hello']);
   });
 
   it('publishes a reply below its comment', async () => {

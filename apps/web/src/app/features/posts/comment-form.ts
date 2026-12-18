@@ -12,6 +12,7 @@ import { Api } from '../../core/api/generated/api';
 import { postsAddComment } from '../../core/api/generated/fn/posts/posts-add-comment';
 import { CommentResponse } from '../../core/api/generated/models';
 import { describeError } from '../../core/errors/describe-error';
+import { RulesConsent } from '../../core/rules/rules-consent';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
 import { Button } from '../../shared/ui/button';
@@ -56,6 +57,7 @@ const MAX_LENGTH = 16_383;
 })
 export class CommentForm {
   private readonly api = inject(Api);
+  private readonly rules = inject(RulesConsent);
 
   readonly postId = input.required<string>();
   /** The comment to reply to; none for a comment on the post. */
@@ -96,10 +98,11 @@ export class CommentForm {
     this.busy.set(true);
     try {
       const parentId = this.parentId();
-      const comment = await this.api.invoke(postsAddComment, {
+      const params = {
         postId: this.postId(),
         body: { content, ...(parentId ? { parent_id: parentId } : {}) },
-      });
+      };
+      const comment = await this.rules.run(() => this.api.invoke(postsAddComment, params));
       this.content.reset();
       this.published.emit(comment);
     } catch (error) {

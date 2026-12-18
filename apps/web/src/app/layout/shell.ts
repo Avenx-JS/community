@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { RulesDialog } from '../core/rules/rules-dialog';
 import { AccountNotice } from './account-notice';
 import { currentUrl } from './current-url';
 import { Header } from './header';
@@ -17,7 +18,7 @@ import { ToastRegion } from './toast-region';
 /** What surrounds every page. Pages bring an `<h1>`, but no `<main>`. */
 @Component({
   selector: 'app-shell',
-  imports: [AccountNotice, Header, RouterOutlet, ToastRegion],
+  imports: [AccountNotice, Header, RouterOutlet, RulesDialog, ToastRegion],
   template: `
     <a class="skip" [href]="skipUrl()" (click)="skip($event)">Skip to content</a>
     <app-header />
@@ -26,6 +27,7 @@ import { ToastRegion } from './toast-region';
       <router-outlet />
     </main>
     <app-toast-region />
+    <app-rules-dialog />
   `,
   styles: `
     .skip {

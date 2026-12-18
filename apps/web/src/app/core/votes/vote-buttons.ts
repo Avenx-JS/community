@@ -8,6 +8,7 @@ import { postsWithdrawVote } from '../api/generated/fn/posts/posts-withdraw-vote
 import { loginUrl } from '../auth/guards';
 import { Session } from '../auth/session';
 import { describeError } from '../errors/describe-error';
+import { RulesConsent } from '../rules/rules-consent';
 import { Button } from '../../shared/ui/button';
 
 export type VoteValue = -1 | 1;
@@ -88,6 +89,7 @@ export interface Votable {
 export class VoteButtons {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly rules = inject(RulesConsent);
   private readonly session = inject(Session);
 
   readonly target = input.required<'post' | 'comment'>();
@@ -135,7 +137,7 @@ export class VoteButtons {
       while (current() && this.wanted() !== this.confirmed().vote) {
         const vote = this.wanted();
         try {
-          const { score } = await this.request(item.id, vote);
+          const { score } = await this.rules.run(() => this.request(item.id, vote));
           if (current()) {
             this.confirmed.set({ score, vote });
           }
