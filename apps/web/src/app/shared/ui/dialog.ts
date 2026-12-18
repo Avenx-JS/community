@@ -1,7 +1,23 @@
-import { afterRenderEffect, Component, ElementRef, model, input, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  ElementRef,
+  inject,
+  InjectionToken,
+  input,
+  model,
+  viewChild,
+} from '@angular/core';
 import { Button } from './button';
 
-let count = 0;
+// Per application, not per module: the server renders all pages with the same
+// modules, and a page must not depend on those before it.
+const NEXT_ID = new InjectionToken<() => number>('next dialog ID', {
+  factory: () => {
+    let count = 0;
+    return () => ++count;
+  },
+});
 
 /**
  * A modal dialog. The native element keeps the focus inside, closes on Escape
@@ -81,7 +97,7 @@ export class Dialog {
   readonly heading = input.required<string>();
   readonly open = model(false);
 
-  protected readonly headingId = `dialog-${++count}`;
+  protected readonly headingId = `dialog-${inject(NEXT_ID)()}`;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
 

@@ -228,7 +228,8 @@ listed there is rendered in the browser and sent with `X-Robots-Tag: noindex`.
 `window`, `document` and storage do not exist. Lint forbids these globals in
 `src/app`. Use `afterNextRender` for what only the browser does, `inject(DOCUMENT)`
 for the document, and `DOCUMENT.defaultView` for the window. The DOM on the server is
-incomplete: `append` and `dataset`, for example, are missing.
+incomplete: `append` and `dataset`, for example, are missing. Keep no changing state in
+a module variable: on the server all visitors share it. Put it into a service.
 
 **Title, description and indexing.** A page describes itself in its constructor:
 
