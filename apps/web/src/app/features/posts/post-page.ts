@@ -2,7 +2,6 @@ import {
   afterNextRender,
   Component,
   computed,
-  effect,
   ElementRef,
   inject,
   Injector,
@@ -11,7 +10,6 @@ import {
   resource,
   viewChild,
 } from '@angular/core';
-import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { postsFindOne } from '../../core/api/generated/fn/posts/posts-find-one';
@@ -20,6 +18,7 @@ import { Session } from '../../core/auth/session';
 import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
 import { restoreScroll } from '../../core/navigation/restore-scroll';
+import { describePage } from '../../core/rendering/page-meta';
 import { VoteButtons } from '../../core/votes/vote-buttons';
 import { Byline } from '../../shared/content/byline';
 import { isCovered, PostLabels } from '../../shared/content/post-labels';
@@ -171,7 +170,6 @@ import { Comments } from './comments';
 })
 export class PostPage {
   private readonly api = inject(Api);
-  private readonly title = inject(Title);
   private readonly injector = inject(Injector);
   private readonly session = inject(Session);
   protected readonly router = inject(Router);
@@ -217,12 +215,12 @@ export class PostPage {
 
   constructor() {
     restoreScroll(() => this.post.hasValue());
-    effect(() => {
+    // Not indexed: posts are not rendered on the server yet.
+    describePage(() => {
       if (this.post.hasValue()) {
-        this.title.setTitle(`${this.post.value().title} | Avenx.js Community`);
-      } else if (this.notFound()) {
-        this.title.setTitle('Post not found | Avenx.js Community');
+        return { title: this.post.value().title };
       }
+      return this.notFound() ? { title: 'Post not found' } : {};
     });
   }
 

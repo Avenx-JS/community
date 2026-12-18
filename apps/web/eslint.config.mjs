@@ -6,6 +6,36 @@ import prettierRecommended from 'eslint-plugin-prettier/recommended';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
+// Missing on the server, or shared by all visitors there (BroadcastChannel).
+const BROWSER_GLOBALS = [
+  'window',
+  'document',
+  'navigator',
+  'location',
+  'history',
+  'screen',
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'matchMedia',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'requestIdleCallback',
+  'scrollTo',
+  'alert',
+  'confirm',
+  'prompt',
+  'CSS',
+  'Image',
+  'IntersectionObserver',
+  'MutationObserver',
+  'ResizeObserver',
+  'BroadcastChannel',
+  'XMLHttpRequest',
+];
+const BROWSER_GLOBALS_MESSAGE =
+  'Public pages are rendered on the server too: inject(DOCUMENT), and use it in afterNextRender or an event handler (README.md, "Rendering").';
+
 export default defineConfig(
   // core/api/generated: written by "npm run api:generate"; e2e/results and
   // e2e/report: written by "npm run e2e".
@@ -88,6 +118,25 @@ export default defineConfig(
     // These folders must not import the files directly in src/app either.
     files: ['src/app/{core,layout,shared,features}/**/*.ts'],
     rules: { 'boundaries/no-unknown-dependencies': 'error' },
+  },
+  {
+    // The specs run in a browser environment.
+    files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...BROWSER_GLOBALS.map((name) => ({ name, message: BROWSER_GLOBALS_MESSAGE })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...BROWSER_GLOBALS.map((property) => ({
+          object: 'globalThis',
+          property,
+          message: BROWSER_GLOBALS_MESSAGE,
+        })),
+      ],
+    },
   },
   {
     files: ['src/app/{layout,shared,features}/**/*.ts'],

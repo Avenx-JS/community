@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  DOCUMENT,
   ElementRef,
   inject,
   Injector,
@@ -156,6 +157,7 @@ const MAX_INDENT = 5;
 export class CommentList {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly session = inject(Session);
   private readonly toasts = inject(Toasts);
@@ -202,10 +204,8 @@ export class CommentList {
   }
 
   private focusComment(id: string): void {
-    afterNextRender(
-      () =>
-        this.host.nativeElement.querySelector<HTMLElement>(`#comment-${CSS.escape(id)}`)?.focus(),
-      { injector: this.injector },
-    );
+    afterNextRender(() => this.document.getElementById(`comment-${id}`)?.focus(), {
+      injector: this.injector,
+    });
   }
 }

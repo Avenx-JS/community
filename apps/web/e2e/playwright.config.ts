@@ -62,7 +62,8 @@ export default defineConfig({
       url: WEB_URL,
       reuseExistingServer: !ci,
       timeout: 180_000,
-      env: { NG_CLI_ANALYTICS: 'false' },
+      // For the pages that "ng serve" renders on the server.
+      env: { NG_CLI_ANALYTICS: 'false', WEB_PUBLIC_URL: WEB_URL, API_INTERNAL_URL: API_URL },
     },
   ],
 });

@@ -1,6 +1,6 @@
 # Rendering of the web client
 
-**Status:** accepted, not implemented yet
+**Status:** accepted, set up for the home page; post and community pages follow
 **Date:** 2026-12-17
 **Issue:** [#125](https://github.com/Avenx-JS/community/issues/125), setup in
 [#134](https://github.com/Avenx-JS/community/issues/134)
@@ -120,6 +120,9 @@ This replaces the static `index.html` fallback of
 notification stream, the caching of hashed files and the Content Security Policy
 stay.
 
+The process is `apps/web/src/server.ts`; its settings are in the
+[README](../../README.md#deployment).
+
 - **Client IP for rate limits.** The API allows 120 reads per IP and minute.
   Without further care, all rendered pages would share one IP and therefore one
   limit. nginx sets `X-Forwarded-For`, and the Node process passes it to the API
@@ -128,18 +131,22 @@ stay.
   else could forge the header.
 - **If the Node process fails,** nginx answers with the browser-rendered page
   (`index.csr.html`) and status `503`. The platform stays usable, and crawlers come
-  back later.
+  back later. The process does the same itself when a rendering throws or takes too
+  long: Angular would send the half-finished page with a `200`.
 - **Content Security Policy.** `script-src` stays `'self'`. Event replay and
   incremental hydration stay off, because they need an inline script. The SSR build
-  of Angular 21 puts that script into the page anyway; the setup has to verify that
-  the policy blocks it without side effects.
+  of Angular 21 has that script in its template, but leaves it out of a rendered page
+  without event replay. The deployment test fails on any violation of the policy.
 - **Security updates.** Advisories for Angular SSR now apply to us. They have
   included request forgery through the `Host` and `X-Forwarded-*` headers and denial
-  of service in the router. Minimum versions: `@angular/router` 21.2.25 (installed:
-  21.2.27) and `@angular/ssr` 21.2.23.
-- **Hosts.** `allowedHosts` lists the public host names and nothing else.
-- **Limits.** Rendering has a timeout, and the process has a memory limit and a
-  health check.
+  of service in the router. Minimum versions: `@angular/router` 21.2.25 and
+  `@angular/ssr` 21.2.23; `package.json` asks for newer ones.
+- **Hosts.** `allowedHosts` has the host of `WEB_PUBLIC_URL` and nothing else.
+- **Headers.** The process drops every request header except `Host`,
+  `X-Forwarded-For` and `X-Forwarded-Proto`, so a page is the same for everyone even
+  if nginx is configured wrongly.
+- **Limits.** A request to the API has 5 seconds and a rendering 10. The process has
+  a memory limit and a health check (`GET /_health`).
 
 ## Needed first
 

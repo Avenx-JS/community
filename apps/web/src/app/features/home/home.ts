@@ -5,15 +5,18 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   resource,
   viewChild,
 } from '@angular/core';
 import { Api } from '../../core/api/generated/api';
 import { feedFindFeed } from '../../core/api/generated/fn/posts/feed-find-feed';
 import { postsFindAll } from '../../core/api/generated/fn/posts/posts-find-all';
-import { Session } from '../../core/auth/session';
+import { PostListResponse } from '../../core/api/generated/models';
+import { asGuest, Session } from '../../core/auth/session';
 import { describeError } from '../../core/errors/describe-error';
 import { restoreScroll } from '../../core/navigation/restore-scroll';
+import { describePage } from '../../core/rendering/page-meta';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
@@ -45,6 +48,12 @@ const SOURCES = [
   { label: 'Following', value: 'following' },
   { label: 'All', value: 'all' },
 ] as const satisfies readonly Choice[];
+
+interface ShownPosts {
+  posts: PostListResponse | null;
+  query: object;
+  user: string | null;
+}
 
 type Value<T extends readonly Choice[]> = T[number]['value'];
 
@@ -91,8 +100,7 @@ type Value<T extends readonly Choice[]> = T[number]['value'];
 
     @if (posts.error(); as error) {
       <app-error-state [error]="describe(error)" (retry)="posts.reload()" />
-    } @else if (posts.hasValue()) {
-      @let list = posts.value();
+    } @else if (list(); as list) {
       @if (list.items.length === 0) {
         <app-empty-state [message]="emptyMessage()" />
       } @else {
@@ -103,7 +111,9 @@ type Value<T extends readonly Choice[]> = T[number]['value'];
         </ol>
       }
       <app-pager [page]="query().page" [total]="list.total" [size]="pageSize" />
-    } @else {
+    } @else if (!session.presumedGuest()) {
+      <!-- On a page from the server the posts are there already. Rendering
+           anything else first, if only for a moment, would discard them. -->
       <app-loading-state label="Loading posts…">
         @for (row of [1, 2, 3]; track row) {
           <app-skeleton [lines]="3" />
@@ -158,16 +168,46 @@ export class Home {
   });
 
   // Waits until it is known who is signed in, and loads again when that changes.
-  protected readonly posts = resource({
-    params: () =>
-      this.session.settled()
+  // A page from the server shows what a guest sees meanwhile.
+  private readonly request = computed(
+    () =>
+      this.session.settled() || this.session.presumedGuest()
         ? { ...this.query(), user: this.session.user()?.id ?? null }
         : undefined,
+    // A guest stays a guest: no second request when that turns out to be right.
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  protected readonly posts = resource({
+    params: () => this.request(),
     loader: ({ params: { user, sort, time, source, page } }) => {
       const query = { sort, page, limit: PAGE_SIZE, ...(sort === 'top' ? { time } : {}) };
       return user
         ? this.api.invoke(feedFindFeed, { ...query, source })
-        : this.api.invoke(postsFindAll, query);
+        : this.api.invoke(
+            postsFindAll,
+            query,
+            this.session.presumedGuest() ? asGuest() : undefined,
+          );
+    },
+  });
+
+  /**
+   * The posts to show. When a guest turns out to be signed in, the public posts
+   * stay until the feed is there, so that the page does not collapse.
+   */
+  protected readonly list = linkedSignal<ShownPosts, PostListResponse | null>({
+    source: () => ({
+      posts: this.posts.hasValue() ? this.posts.value() : null,
+      query: this.query(),
+      user: this.session.user()?.id ?? null,
+    }),
+    computation: ({ posts, query, user }, previous) => {
+      if (posts) {
+        return posts;
+      }
+      const replaced = previous?.source;
+      const signedIn = user !== null && (replaced?.user === null || replaced?.user === user);
+      return signedIn && replaced?.query === query ? (previous?.value ?? null) : null;
     },
   });
 
@@ -191,6 +231,14 @@ export class Home {
 
   constructor() {
     restoreScroll(() => this.posts.hasValue());
+    describePage(() => {
+      const { sort, page } = this.query();
+      return {
+        description: 'Public posts from the communities on Avenx.js Community.',
+        // Another order shows the same posts.
+        indexedAs: sort === 'new' && page > 1 ? `/?page=${page}` : '/',
+      };
+    });
 
     // The link to the next page disappears while it loads, and would take
     // the focus with it.

@@ -3,6 +3,8 @@ import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = 'theme';
+// Not through `dataset`, which the DOM on the server does not have.
+const ATTRIBUTE = 'data-theme';
 
 /**
  * The theme of this browser. `data-theme` on the root element overrides the
@@ -12,7 +14,7 @@ const STORAGE_KEY = 'theme';
 export class Theme {
   private readonly document = inject(DOCUMENT);
   private readonly root = this.document.documentElement;
-  private readonly state = signal<ThemeChoice>(toChoice(this.root.dataset['theme']));
+  private readonly state = signal<ThemeChoice>(toChoice(this.root.getAttribute(ATTRIBUTE)));
 
   readonly choice = this.state.asReadonly();
 
@@ -20,9 +22,9 @@ export class Theme {
     const choice = toChoice(value);
     this.state.set(choice);
     if (choice === 'system') {
-      delete this.root.dataset['theme'];
+      this.root.removeAttribute(ATTRIBUTE);
     } else {
-      this.root.dataset['theme'] = choice;
+      this.root.setAttribute(ATTRIBUTE, choice);
     }
     try {
       const storage = this.document.defaultView?.localStorage;
@@ -37,6 +39,6 @@ export class Theme {
   }
 }
 
-function toChoice(value: string | undefined): ThemeChoice {
+function toChoice(value: string | null): ThemeChoice {
   return value === 'light' || value === 'dark' ? value : 'system';
 }

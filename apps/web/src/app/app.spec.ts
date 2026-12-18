@@ -14,6 +14,7 @@ describe('App', () => {
     const session = {
       user: signal(username ? { id: 'u-1', username } : null),
       settled: signal(true),
+      presumedGuest: signal(false),
       restoreError: signal(null),
       restored: () => Promise.resolve(),
     };

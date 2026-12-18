@@ -2,6 +2,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DOCUMENT,
   inject,
   Injector,
   input,
@@ -83,6 +84,7 @@ export class Comments {
   private readonly threads = inject(Threads);
   private readonly toasts = inject(Toasts);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   protected readonly session = inject(Session);
   protected readonly describe = describeError;
 
@@ -109,7 +111,7 @@ export class Comments {
     const root: Branch | undefined = this.thread.value();
     root?.add(comment);
     this.toasts.show('Your comment is published.');
-    afterNextRender(() => document.getElementById(`comment-${comment.id}`)?.focus(), {
+    afterNextRender(() => this.document.getElementById(`comment-${comment.id}`)?.focus(), {
       injector: this.injector,
     });
   }

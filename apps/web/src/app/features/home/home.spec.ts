@@ -5,7 +5,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PostResponse } from '../../core/api/generated/models';
 import { provideApi } from '../../core/api/provide-api';
-import { Session } from '../../core/auth/session';
+import { Session, SESSION_REQUEST } from '../../core/auth/session';
 import { Home } from './home';
 
 @Component({ template: '' })
@@ -50,10 +50,12 @@ const list = (items: PostResponse[], total = items.length) => ({
 describe('Home', () => {
   const user = signal<{ id: string; username: string } | null>(null);
   const settled = signal(true);
+  const presumedGuest = signal(false);
 
   beforeEach(() => {
     user.set(null);
     settled.set(true);
+    presumedGuest.set(false);
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
@@ -65,7 +67,10 @@ describe('Home', () => {
           ],
           withComponentInputBinding(),
         ),
-        { provide: Session, useValue: { user, settled, restored: () => Promise.resolve() } },
+        {
+          provide: Session,
+          useValue: { user, settled, presumedGuest, restored: () => Promise.resolve() },
+        },
       ],
     });
   });
@@ -156,6 +161,48 @@ describe('Home', () => {
     user.set(null);
     await settle();
     expect(request().request.url).toBe('/api/posts');
+  });
+
+  describe('on a page from the server', () => {
+    beforeEach(() => {
+      settled.set(false);
+      presumedGuest.set(true);
+    });
+
+    it('shows the public posts at once, and keeps them for a guest', async () => {
+      const { http, settle, request, titles, page } = await open();
+      // Anything but the posts would discard the HTML of the server.
+      expect(page.querySelector('app-loading-state')).toBeNull();
+      const call = request();
+      expect(call.request.url).toBe('/api/posts');
+      expect(call.request.context.get(SESSION_REQUEST)).toBeNull();
+      call.flush(list([post('p-1')]));
+      await settle();
+
+      settled.set(true);
+      presumedGuest.set(false);
+      await settle();
+      http.expectNone(() => true);
+      expect(titles()).toEqual(['Title of p-1']);
+    });
+
+    it('keeps the public posts until the feed of a signed-in user is there', async () => {
+      const { settle, request, titles, page } = await open();
+      request().flush(list([post('p-1')]));
+      await settle();
+
+      user.set({ id: 'u-1', username: 'sam' });
+      settled.set(true);
+      presumedGuest.set(false);
+      await settle();
+      const call = request();
+      expect(call.request.url).toBe('/api/feed');
+      expect(titles()).toEqual(['Title of p-1']);
+      expect(page.querySelector('app-loading-state')).toBeNull();
+      call.flush(list([post('p-2')]));
+      await settle();
+      expect(titles()).toEqual(['Title of p-2']);
+    });
   });
 
   it('says when there is nothing, and when loading failed', async () => {

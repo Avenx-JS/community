@@ -1,6 +1,14 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpContext, HttpContextToken } from '@angular/common/http';
-import { computed, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import {
+  computed,
+  inject,
+  Injectable,
+  makeStateKey,
+  PLATFORM_ID,
+  signal,
+  TransferState,
+} from '@angular/core';
 import { Api } from '../api/generated/api';
 import { authLogin } from '../api/generated/fn/auth/auth-login';
 import { authLogout } from '../api/generated/fn/auth/auth-logout';
@@ -31,6 +39,9 @@ export interface ActiveSession {
  */
 export const SESSION_REQUEST = new HttpContextToken<string | null | undefined>(() => undefined);
 
+/** Set by the server in every page it renders. */
+const RENDERED_FOR_GUEST = makeStateKey<boolean>('rendered-for-guest');
+
 const COOKIE = { refreshTokenDelivery: 'cookie' } as const;
 const REPLY_TIME_MS = 50;
 const EXPIRY_MARGIN_MS = 30_000;
@@ -50,6 +61,8 @@ export class Session {
   private readonly tabs = inject(Tabs);
   private readonly inBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
+  private readonly transferState = inject(TransferState);
+
   private readonly active = signal<ActiveSession | null>(null);
   private readonly settledState = signal(false);
   private readonly restoreErrorState = signal<unknown>(null);
@@ -63,10 +76,21 @@ export class Session {
   });
   /** False until it is known whether someone is signed in. */
   readonly settled = this.settledState.asReadonly();
+  private readonly renderedForGuest =
+    !this.inBrowser || this.transferState.get(RENDERED_FOR_GUEST, false);
+  /**
+   * The page came from the server, which renders it for a guest, and it is not
+   * known yet whether someone is signed in. Public content keeps showing the
+   * guest's view until then; `asGuest()` requests belong to it.
+   */
+  readonly presumedGuest = computed(() => this.renderedForGuest && !this.settled());
   /** Why that could not be found out, such as a network failure. */
   readonly restoreError = this.restoreErrorState.asReadonly();
 
   constructor() {
+    if (!this.inBrowser) {
+      this.transferState.set(RENDERED_FOR_GUEST, true);
+    }
     this.tabs.listen((message) => {
       switch (message.type) {
         case 'request': {
@@ -270,6 +294,11 @@ export class Session {
   private isCurrent(session: ActiveSession): boolean {
     return this.active()?.accessToken === session.accessToken;
   }
+}
+
+/** For a request that must not wait for the session: it is sent without a token. */
+export function asGuest(): HttpContext {
+  return asSessionRequest(null);
 }
 
 function asSessionRequest(accessToken: string | null): HttpContext {

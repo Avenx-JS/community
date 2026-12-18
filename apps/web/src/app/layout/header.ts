@@ -82,7 +82,7 @@ interface NavigationEntry {
                 <span class="username">{{ user.username }}</span>
               </span>
               <button appButton type="button" (click)="signOut()">Sign out</button>
-            } @else if (session.settled()) {
+            } @else if (session.settled() || session.presumedGuest()) {
               <a appButton variant="quiet" routerLink="/auth/login" [queryParams]="returnQuery()"
                 >Sign in</a
               >

@@ -7,6 +7,8 @@ on:
       - 'apps/web/**'
       - 'apps/api/**'
       - 'data/**'
+      - 'deploy/**'
+      - 'docker-compose.yml'
       - '.github/workflows/e2e.yml'
   push:
     branches: [main]
@@ -14,6 +16,8 @@ on:
       - 'apps/web/**'
       - 'apps/api/**'
       - 'data/**'
+      - 'deploy/**'
+      - 'docker-compose.yml'
       - '.github/workflows/e2e.yml'
 
 permissions:
@@ -28,7 +32,7 @@ jobs:
   e2e:
     name: Feed, post and comments in a browser
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       mysql:
         image: mysql:8.0
@@ -68,6 +72,8 @@ jobs:
       - name: Type-check the end-to-end code
         run: npx tsc -p e2e
       - run: npm run e2e
+      - name: Test the deployment (nginx, rendering process, API)
+        run: npm run e2e:deployment
       - name: Keep the report, traces and screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
