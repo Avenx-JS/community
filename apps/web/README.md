@@ -16,6 +16,7 @@ Run them from `apps/web`, after `npm install`.
 | `npm test -- --watch=false` | Unit tests, one run |
 | `npm run lint` | ESLint with Prettier; `npm run lint -- --fix` fixes what it can |
 | `npm run e2e` | The [end-to-end tests](#end-to-end-tests) in a browser; needs a MySQL server |
+| `npm run e2e:deployment` | The [deployment test](#deployment-test) of the production build; needs MySQL and Docker |
 | `npm run api:generate` | Regenerates the [API client](#the-generated-client); needs `npm install` in `apps/api`, but no database |
 
 ## Talking to the API
@@ -26,8 +27,11 @@ write a host into the client.
 
 - In development, `proxy.conf.json` forwards `/api/...` to the API on
   `http://127.0.0.1:3000` and strips the prefix.
-- In production, nginx does the same and serves the client for every other path
+- In production, nginx does the same and sends every other path to the client
   (see [Deployment](../../README.md#deployment)).
+- While a page is rendered on the server, `InternalApiBackend` (`core/rendering`)
+  sends the request to the internal address of the API instead. Features do not
+  notice.
 - The `url` of a media object is relative to the API when it starts with `/`
   (`/media/:id/file`), so it needs the prefix too. With `MEDIA_PUBLIC_BASE_URL`
   set it is absolute and used as it is.
@@ -131,7 +135,8 @@ says what happened; nothing else in the app looks at status codes or bodies.
 nginx serves the client with a policy that allows scripts, styles, images and
 requests from its own origin only, and no inline scripts. The development server
 does not set it, so check a production build behind nginx when you add an
-external resource. Inlining critical CSS is off in `angular.json` because it
+external resource, or run the [deployment test](#deployment-test). The policy is in
+`deploy/nginx/web-headers.conf`. Inlining critical CSS is off in `angular.json` because it
 relies on an inline event handler, which the policy blocks. For the same reason
 the script that applies the theme is a file, `public/theme.js`.
 
@@ -198,10 +203,47 @@ themes and at 320 px.
 
 ## Rendering
 
-Public pages will be rendered on the server, as a guest, and everything else in the
-browser. This is decided but not set up yet; today every page is rendered in the
-browser. Until then, write code that could run on a server: no `window`,
-`document` or storage outside `afterNextRender` or an `isPlatformBrowser` check.
+Public pages are rendered on the server, always for a guest, and everything else in
+the browser. So far the home page is the only one from the server.
+`src/app/app.routes.server.ts` lists the pages the server renders. A page that is not
+listed there is rendered in the browser and sent with `X-Robots-Tag: noindex`.
+
+**Code for both.** Services, the layout and every public page also run in Node, where
+`window`, `document` and storage do not exist. Lint forbids these globals in
+`src/app`. Use `afterNextRender` for what only the browser does, `inject(DOCUMENT)`
+for the document, and `DOCUMENT.defaultView` for the window. The DOM on the server is
+incomplete: `append` and `dataset`, for example, are missing.
+
+**Title, description and indexing.** A page describes itself in its constructor:
+
+```ts
+describePage(() => ({
+  title: this.post().title,
+  description: this.summary(),
+  indexedAs: `/posts/${this.post().id}`,
+}));
+```
+
+`indexedAs` is the canonical address. Without it the page gets `noindex`, so leave it
+out for NSFW, private and removed content, and keep such content out of `description`.
+Without `title`, the `title` of the route is used.
+
+**To render a page on the server:**
+
+1. Add its path to `app.routes.server.ts` with `RenderMode.Server`, and call
+   `describePage` with `indexedAs`.
+2. Load what a guest sees while `session.presumedGuest()` is true, with `asGuest()` as
+   the context of the request. The browser then takes the answer from the page instead
+   of asking again.
+3. Render the same thing first in the browser. A loading state, if only for a moment,
+   makes Angular discard the HTML of the server. `features/home/home.ts` shows how.
+4. Load again once the session is known and someone is signed in, and keep the old
+   content until the new one is there.
+
+An API answer of `429` or `5xx` turns the page into a `503`, as does an error in a
+component. The API being unreachable counts as well, so `npm start` without the API
+answers `503`. `npm start` uses the API on `http://127.0.0.1:3000`;
+`API_INTERNAL_URL` changes that.
 
 [Rendering of the web client](../../docs/architecture/web-rendering.md) has the
 reasons, the list of pages and the rules for private and removed content.
@@ -234,6 +276,22 @@ The API runs as configured for production, except for what `e2e/playwright.confi
 sets: no Redis, cookies over HTTP, and no 30-second wait between two comments.
 Failures leave their report in `e2e/report` and `e2e/results`; CI keeps both as
 the `e2e-report` artifact. `npx playwright show-trace <trace.zip>` replays one.
+
+### Deployment test
+
+`npm run e2e:deployment` builds the client and runs it behind the real nginx
+configuration, with the containers `proxy` and `web` from `docker-compose.yml`
+(`e2e/deployment.check.ts`). It checks what only this setup shows: pages without
+JavaScript, the same page for every visitor, `noindex`, status codes, the Content
+Security Policy, the takeover by the browser, and the platform without the rendering
+process.
+
+It needs what `npm run e2e` needs, Docker with Compose, and the free ports 3000 (the
+API, where nginx expects it) and 8080. To test a platform that is already running with
+the data of `e2e/support/seed.ts`, set `E2E_DEPLOYMENT_URL` to its address and
+`E2E_STOP_RENDERER` to the command that stops its rendering process.
+
+### Writing end-to-end tests
 
 Find elements as a user would, by role, label and text, not by CSS classes. The
 end-to-end test covers one flow across pages; everything else belongs in unit specs.

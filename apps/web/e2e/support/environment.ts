@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
 /** The ports of the API and the web client under test, apart from the development ones. */
-export const API_PORT = 3100;
+export const API_PORT = Number(process.env['E2E_API_PORT'] ?? 3100);
 export const WEB_PORT = 4300;
 export const API_URL = `http://127.0.0.1:${API_PORT}`;
 export const WEB_URL = `http://localhost:${WEB_PORT}`;

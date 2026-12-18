@@ -7,7 +7,14 @@ import {
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
-import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  makeStateKey,
+  PLATFORM_ID,
+  Provider,
+  TransferState,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { from, Observable } from 'rxjs';
 import { Api } from '../api/generated/api';
@@ -16,7 +23,7 @@ import { savedPostsSave } from '../api/generated/fn/saved-posts/saved-posts-save
 import { provideApi } from '../api/provide-api';
 import { AccountNotices } from '../errors/account-notices';
 import { failureOf } from '../errors/api-error';
-import { Session } from './session';
+import { asGuest, Session } from './session';
 import { sessionInterceptor } from './session.interceptor';
 import { TabMessage, Tabs } from './tabs';
 
@@ -144,7 +151,7 @@ describe('Session', () => {
     browser = new FakeBrowser();
   });
 
-  function openTab() {
+  function openTab(providers: Provider[] = []) {
     const injector = createEnvironmentInjector(
       [
         provideApi(sessionInterceptor),
@@ -153,6 +160,7 @@ describe('Session', () => {
         Api,
         AccountNotices,
         Session,
+        ...providers,
       ],
       TestBed.inject(EnvironmentInjector),
     );
@@ -191,6 +199,36 @@ describe('Session', () => {
     expect(session.settled()).toBe(true);
     expect(session.restoreError()).toBeNull();
     expect(server.sentTokens).toEqual([null, null]);
+  });
+
+  it('presumes a guest on a page from the server, until it knows better', async () => {
+    await openSignedInTab();
+    browser = new FakeBrowser();
+    const state = new TransferState();
+    state.set(makeStateKey<boolean>('rendered-for-guest'), true);
+    const { session, api } = openTab([{ provide: TransferState, useValue: state }]);
+    expect(session.presumedGuest()).toBe(true);
+    // What a guest sees needs neither the session nor a token.
+    server.requests.length = 0;
+    await api.invoke(postsFindAll, undefined, asGuest());
+    expect(server.requests).toEqual(['/api/posts']);
+    expect(server.sentTokens.at(-1)).toBeNull();
+
+    await session.restored();
+    expect(session.presumedGuest()).toBe(false);
+    expect(session.user()?.username).toBe('sam');
+  });
+
+  it('restores nothing on the server, and says so to the browser', async () => {
+    const state = new TransferState();
+    const { session } = openTab([
+      { provide: TransferState, useValue: state },
+      { provide: PLATFORM_ID, useValue: 'server' },
+    ]);
+    await session.restored();
+    expect(server.requests).toEqual([]);
+    expect(session.presumedGuest()).toBe(true);
+    expect(state.toJson()).toContain('rendered-for-guest');
   });
 
   it('waits for the session before the first request', async () => {

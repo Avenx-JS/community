@@ -28,7 +28,7 @@ Before creating a contribution, please:
 | `data/community.sql` | The full-install database snapshot |
 | `data/migrations/` | Schema migrations, `NNN_snake_case_description.sql` |
 | `deploy/` | Deployment configuration (nginx) |
-| `docker-compose.yml` | MySQL and Redis for local development, and the optional nginx proxy |
+| `docker-compose.yml` | MySQL and Redis for local development, and the optional nginx proxy with the rendering process of the web client |
 
 [`apps/api/README.md`](apps/api/README.md) is the authoritative description
 of the API: every route, its rules, and the reasoning behind them. Read the
@@ -107,11 +107,12 @@ Run these commands from `apps/web`.
 | `npm run lint` | ESLint with Prettier, the template accessibility rules and the [dependency rule](apps/web/README.md#dependency-rule) |
 | `npm run build` | The production build, including the strict template checks and the bundle budgets |
 | `npm run e2e` | The [end-to-end tests](apps/web/README.md#end-to-end-tests) in Chromium, against the real API and a scratch MySQL database |
+| `npm run e2e:deployment` | The [deployment test](apps/web/README.md#deployment-test): the production build behind nginx, with Docker |
 
 GitHub Actions runs the first three on every pull request that changes `apps/web`
 (`.github/workflows/web.yml`). A second workflow (`api-client.yml`) checks that the
 generated API client matches the API, and a third (`e2e.yml`) runs the end-to-end
-tests with a MySQL service.
+tests and the deployment test with a MySQL service.
 
 ### What to test
 

@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { DestroyRef, inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { DestroyRef, DOCUMENT, inject, Injectable, PLATFORM_ID } from '@angular/core';
 import type { ActiveSession } from './session';
 
 export type TabMessage =
@@ -11,8 +11,12 @@ export type TabMessage =
 export class Tabs {
   private readonly channel =
     isPlatformBrowser(inject(PLATFORM_ID)) && 'BroadcastChannel' in globalThis
-      ? new BroadcastChannel('session')
+      ? // Only here: on the server it would connect the visitors with each other.
+        // eslint-disable-next-line no-restricted-globals
+        new BroadcastChannel('session')
       : null;
+  // Missing over HTTP, despite its type.
+  private readonly locks = inject(DOCUMENT).defaultView?.navigator.locks;
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor() {
@@ -33,8 +37,8 @@ export class Tabs {
   async exclusive(action: () => Promise<void>): Promise<void> {
     // Browsers offer locks only over HTTPS and on localhost. Elsewhere, such as
     // a LAN address in development, only this tab is coordinated.
-    if ((navigator as Partial<Navigator>).locks) {
-      await navigator.locks.request('session', action);
+    if (this.locks) {
+      await this.locks.request('session', action);
       return;
     }
     const result = this.queue.then(action);
