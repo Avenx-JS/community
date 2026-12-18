@@ -285,7 +285,7 @@ and a MySQL 8 server whose user may create and drop databases, given as for the 
    because the run drops it;
 2. starts the API on port 3100 and `ng serve` on port 4300, which proxies `/api`
    there (`e2e/proxy.conf.json`), so that both run beside the development servers;
-3. creates two accounts, a community with a rule, a post and a comment through the API
+3. creates three accounts, a community with a rule, a post and a comment through the API
    (`e2e/support/seed.ts`). Only the email confirmation is set in the database;
 4. runs the tests one after another: they share the database.
 

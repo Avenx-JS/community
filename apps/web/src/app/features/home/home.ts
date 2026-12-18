@@ -1,17 +1,21 @@
 import {
   Component,
   computed,
+  DOCUMENT,
   effect,
   ElementRef,
   inject,
   input,
   linkedSignal,
   resource,
+  untracked,
   viewChild,
 } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { feedFindFeed } from '../../core/api/generated/fn/posts/feed-find-feed';
 import { postsFindAll } from '../../core/api/generated/fn/posts/posts-find-all';
+import { subscriptionsFindAll } from '../../core/api/generated/fn/subscriptions/subscriptions-find-all';
 import { PostListResponse } from '../../core/api/generated/models';
 import { asGuest, Session } from '../../core/auth/session';
 import { describeError } from '../../core/errors/describe-error';
@@ -20,6 +24,7 @@ import { describePage } from '../../core/rendering/page-meta';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
+import { Button } from '../../shared/ui/button';
 import { Choice, ChoiceLinks } from '../../shared/ui/choice-links';
 import { Pager } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
@@ -46,25 +51,38 @@ const TIMES = [
 const SOURCES = [
   { label: 'Subscriptions', value: 'subscriptions' },
   { label: 'Following', value: 'following' },
-  { label: 'All', value: 'all' },
+  { label: 'Both', value: 'all' },
+  // Not a feed: what guests see. The API knows the other three.
+  { label: 'Public', value: 'public' },
 ] as const satisfies readonly Choice[];
 
 interface ShownPosts {
   posts: PostListResponse | null;
-  query: object;
+  query: { sort: string; time: string; source: string; page: number };
   user: string | null;
 }
 
 type Value<T extends readonly Choice[]> = T[number]['value'];
 
 /**
- * The start page: the feed of a signed-in user, the public posts for guests.
+ * The start page: the feed of a signed-in user, the public posts for guests and
+ * for users who choose them.
  * Both have the same shape, so one list shows them. Everything that selects
  * the posts is in the query, so a link opens the same list.
  */
 @Component({
   selector: 'app-home',
-  imports: [ChoiceLinks, EmptyState, ErrorState, LoadingState, Pager, PostCard, Skeleton],
+  imports: [
+    Button,
+    ChoiceLinks,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    Pager,
+    PostCard,
+    RouterLink,
+    Skeleton,
+  ],
   template: `
     <h1 #headingRef>{{ heading() }}</h1>
     <div class="controls">
@@ -72,7 +90,6 @@ type Value<T extends readonly Choice[]> = T[number]['value'];
         <app-choice-links
           label="Show"
           param="source"
-          defaultValue="subscriptions"
           [choices]="sources"
           [current]="query().source"
           [reset]="{ page: null }"
@@ -102,7 +119,18 @@ type Value<T extends readonly Choice[]> = T[number]['value'];
       <app-error-state [error]="describe(error)" (retry)="posts.reload()" />
     } @else if (list(); as list) {
       @if (list.items.length === 0) {
-        <app-empty-state [message]="emptyMessage()" />
+        <app-empty-state [message]="emptyMessage()">
+          @if (showsFeed() && query().page === 1) {
+            <a
+              #publicPosts
+              appButton
+              [routerLink]="[]"
+              queryParamsHandling="merge"
+              [queryParams]="{ source: 'public' }"
+              >Show all public posts</a
+            >
+          }
+        </app-empty-state>
       } @else {
         <ol class="posts" aria-label="Posts">
           @for (post of list.items; track post.id) {
@@ -142,6 +170,8 @@ type Value<T extends readonly Choice[]> = T[number]['value'];
 })
 export class Home {
   private readonly api = inject(Api);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly session = inject(Session);
   protected readonly describe = describeError;
   protected readonly sorts = SORTS;
@@ -163,6 +193,8 @@ export class Home {
       // The API takes a time with sort=top only.
       time: pick(TIMES, sort === 'top' ? this.time() : undefined, 'all'),
       source: pick(SOURCES, this.source(), 'subscriptions'),
+      /** Nothing chosen: the plain address, such as after signing in. */
+      isStart: !SOURCES.some(({ value }) => value === this.source()),
       page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
     };
   });
@@ -179,15 +211,23 @@ export class Home {
   );
   protected readonly posts = resource({
     params: () => this.request(),
-    loader: ({ params: { user, sort, time, source, page } }) => {
+    loader: async ({ params: { user, sort, time, source, page, isStart }, abortSignal }) => {
       const query = { sort, page, limit: PAGE_SIZE, ...(sort === 'top' ? { time } : {}) };
-      return user
-        ? this.api.invoke(feedFindFeed, { ...query, source })
-        : this.api.invoke(
-            postsFindAll,
-            query,
-            this.session.presumedGuest() ? asGuest() : undefined,
-          );
+      if (!user || source === 'public') {
+        return this.api.invoke(
+          postsFindAll,
+          query,
+          this.session.presumedGuest() ? asGuest() : undefined,
+        );
+      }
+      const feed = await this.api.invoke(feedFindFeed, { ...query, source });
+      if (isStart && feed.total === 0 && (await this.hasNoSubscriptions())) {
+        // Unless the user is on the way to another page, or has signed out.
+        if (!abortSignal.aborted && !this.router.currentNavigation()) {
+          await this.startWithPublicPosts();
+        }
+      }
+      return feed;
     },
   });
 
@@ -206,28 +246,45 @@ export class Home {
         return posts;
       }
       const replaced = previous?.source;
-      const signedIn = user !== null && (replaced?.user === null || replaced?.user === user);
-      return signedIn && replaced?.query === query ? (previous?.value ?? null) : null;
+      if (!replaced || user === null || (replaced.user !== null && replaced.user !== user)) {
+        return null;
+      }
+      // Also when startWithPublicPosts leads to the posts that are still shown.
+      const samePublicPosts =
+        replaced.posts === null &&
+        query.source === 'public' &&
+        query.sort === replaced.query.sort &&
+        query.time === replaced.query.time &&
+        query.page === replaced.query.page;
+      return replaced.query === query || samePublicPosts ? previous.value : null;
     },
   });
 
-  protected readonly heading = computed(() => (this.session.user() ? 'Your feed' : 'Posts'));
+  protected readonly showsFeed = computed(
+    () => !!this.session.user() && this.query().source !== 'public',
+  );
+  protected readonly heading = computed(() => (this.showsFeed() ? 'Your feed' : 'Posts'));
 
   protected readonly emptyMessage = computed(() => {
     if (this.query().page > 1) {
       return 'There are no more posts.';
     }
-    if (!this.session.user()) {
+    if (!this.showsFeed()) {
       return 'No posts yet.';
     }
     return {
-      subscriptions: 'No posts from the communities you subscribe to.',
-      following: 'No posts from the people you follow.',
-      all: 'No posts from your communities or the people you follow.',
+      subscriptions:
+        'Your feed shows posts from the communities you subscribe to, and there are none at the moment.',
+      following:
+        'Your feed shows posts from the people you follow, and there are none at the moment.',
+      all: 'Your feed shows posts from your communities and the people you follow, and there are none at the moment.',
+      public: '',
     }[this.query().source];
   });
 
   private readonly headingElement = viewChild.required<ElementRef<HTMLElement>>('headingRef');
+  private readonly publicPosts = viewChild('publicPosts', { read: ElementRef<HTMLElement> });
+  private readonly document = inject(DOCUMENT);
 
   constructor() {
     restoreScroll(() => this.posts.hasValue());
@@ -240,17 +297,39 @@ export class Home {
       };
     });
 
-    // The link to the next page disappears while it loads, and would take
-    // the focus with it.
+    // The links to the next page and out of an empty feed disappear while it
+    // loads, and would take the focus with them.
     let shownPage: number | null = null;
     effect(() => {
       const { page } = this.query();
-      if (shownPage !== null && shownPage !== page) {
+      const leftEmptyFeed =
+        this.document.activeElement !== null &&
+        this.document.activeElement === untracked(this.publicPosts)?.nativeElement;
+      if ((shownPage !== null && shownPage !== page) || leftEmptyFeed) {
         const heading = this.headingElement().nativeElement;
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });
       }
       shownPage = page;
+    });
+  }
+
+  private async hasNoSubscriptions(): Promise<boolean> {
+    try {
+      return (await this.api.invoke(subscriptionsFindAll, { limit: 1 })).total === 0;
+    } catch {
+      // The empty feed leads to the public posts as well.
+      return false;
+    }
+  }
+
+  /** In the address, like every choice. Back leads to the page before, not to the empty feed. */
+  private startWithPublicPosts(): Promise<boolean> {
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { source: 'public' },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
     });
   }
 }

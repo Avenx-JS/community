@@ -6,6 +6,8 @@ export const PASSWORD = 'e2e password that is long enough';
 export const AUTHOR = { username: 'e2e_author', email: 'e2e_author@example.com' };
 /** Subscribed to the community; signs in during the tests. */
 export const READER = { username: 'e2e_reader', email: 'e2e_reader@example.com' };
+/** Subscribed to nothing. */
+export const NEWCOMER = { username: 'e2e_newcomer', email: 'e2e_newcomer@example.com' };
 
 export const COMMUNITY = 'e2e_garden';
 /** Published after READER joined, so that they have not accepted it. */

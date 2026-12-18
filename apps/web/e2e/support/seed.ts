@@ -5,6 +5,7 @@ import {
   AUTHOR,
   COMMENT_TEXT,
   COMMUNITY,
+  NEWCOMER,
   POST_TEXT,
   POST_TITLE,
   PASSWORD,
@@ -38,6 +39,7 @@ async function register(account: { username: string; email: string }): Promise<s
 export default async function seed(): Promise<void> {
   const author = await register(AUTHOR);
   const reader = await register(READER);
+  await register(NEWCOMER);
 
   // Publishing needs a confirmed address; the code would come by email.
   const connection = await connect({ database: DATABASE });
