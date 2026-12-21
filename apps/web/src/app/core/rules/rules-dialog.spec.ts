@@ -16,8 +16,8 @@ import { RulesDialog } from './rules-dialog';
   `,
 })
 class Host {
-  readonly first = { id: 'p-1', score: 5, own_vote: null };
-  readonly second = { id: 'p-2', score: 7, own_vote: null };
+  readonly first = { id: 'p-1', upvotes: 5, downvotes: 0, own_vote: null };
+  readonly second = { id: 'p-2', upvotes: 7, downvotes: 0, own_vote: null };
 }
 
 @Component({ template: '' })
@@ -111,14 +111,16 @@ describe('RulesDialog', () => {
       refuse,
       text: () => dialog.textContent.replace(/\s+/g, ' '),
       rules: () => [...dialog.querySelectorAll('h3')].map((heading) => heading.textContent),
-      score: (index = 0) => votes[index].querySelector('.score')!.textContent.trim(),
+      /** The upvotes shown on the given post. */
+      upvotes: (index = 0) =>
+        votes[index].querySelector('.count[data-kind=up] [aria-hidden=true]')!.textContent.trim(),
       voteError: (index = 0) =>
         votes[index].querySelector('[role=alert]')?.textContent.trim() ?? null,
     };
   }
 
   it('shows the rules after a refusal, and repeats the vote once they are accepted', async () => {
-    const { http, dialog, settle, vote, refuse, press, rules, text, score, voteError } =
+    const { http, dialog, settle, vote, refuse, press, rules, text, upvotes, voteError } =
       await open();
     expect(dialog.open).toBe(false);
     await vote();
@@ -144,21 +146,21 @@ describe('RulesDialog', () => {
 
     const repeated = http.expectOne('/api/posts/p-1/vote');
     expect(repeated.request.body).toEqual({ value: 1 });
-    repeated.flush({ score: 6 });
+    repeated.flush({ score: 6, upvotes: 6, downvotes: 0 });
     await settle();
-    expect(score()).toBe('6 points');
+    expect(upvotes()).toBe('6');
     expect(voteError()).toBeNull();
   });
 
   it('takes the vote back when the user does not accept, and asks again next time', async () => {
-    const { http, dialog, settle, vote, refuse, press, score, voteError } = await open();
+    const { http, dialog, settle, vote, refuse, press, upvotes, voteError } = await open();
     await vote();
     await refuse();
     http.expectOne(RULES).flush(version(1, 'Be kind'));
     await settle();
     await press('Not now');
     expect(dialog.open).toBe(false);
-    expect(score()).toBe('5 points');
+    expect(upvotes()).toBe('5');
     expect(voteError()).toBe('You have to accept the rules of this community first.');
 
     await vote();
@@ -169,7 +171,7 @@ describe('RulesDialog', () => {
     // Escape: the browser closes the dialog and reports only this.
     dialog.close();
     await settle();
-    expect(score()).toBe('5 points');
+    expect(upvotes()).toBe('5');
   });
 
   it('shows a version published in the meantime instead of accepting it unread', async () => {
@@ -192,7 +194,7 @@ describe('RulesDialog', () => {
     expect(second.request.body).toEqual({ version: 2 });
     second.flush({}, { status: 201, statusText: 'Created' });
     await settle();
-    http.expectOne('/api/posts/p-1/vote').flush({ score: 6 });
+    http.expectOne('/api/posts/p-1/vote').flush({ score: 6, upvotes: 6, downvotes: 0 });
   });
 
   it('reports a failure in the dialog, and lets the user try again', async () => {
@@ -218,7 +220,7 @@ describe('RulesDialog', () => {
     expect(alert()).toBeUndefined();
     http.expectOne(ACCEPTANCE).flush({});
     await settle();
-    http.expectOne('/api/posts/p-1/vote').flush({ score: 6 });
+    http.expectOne('/api/posts/p-1/vote').flush({ score: 6, upvotes: 6, downvotes: 0 });
   });
 
   it('asks once for two votes in the same community, and not for a second one', async () => {
@@ -242,14 +244,14 @@ describe('RulesDialog', () => {
     await press('Accept the rules');
     http.expectOne(ACCEPTANCE).flush({});
     await settle();
-    http.expectOne('/api/posts/p-1/vote').flush({ score: 6 });
+    http.expectOne('/api/posts/p-1/vote').flush({ score: 6, upvotes: 6, downvotes: 0 });
   });
 
   it.each([
     ['another user signs in', () => user.set({ id: 'u-2', username: 'kim' })],
     ['the page changes', () => TestBed.inject(Router).navigateByUrl('/elsewhere')],
   ])('closes without accepting when %s', async (_, happen) => {
-    const { http, dialog, settle, vote, refuse, score } = await open();
+    const { http, dialog, settle, vote, refuse, upvotes } = await open();
     await vote();
     await refuse();
     http.expectOne(RULES).flush(version(1, 'Be kind'));
@@ -257,11 +259,11 @@ describe('RulesDialog', () => {
     void happen();
     await settle();
     expect(dialog.open).toBe(false);
-    expect(score()).toBe('5 points');
+    expect(upvotes()).toBe('5');
   });
 
   it('does not vote when the dialog was closed while accepting', async () => {
-    const { http, settle, vote, refuse, press, score } = await open();
+    const { http, settle, vote, refuse, press, upvotes } = await open();
     await vote();
     await refuse();
     http.expectOne(RULES).flush(version(1, 'Be kind'));
@@ -271,6 +273,6 @@ describe('RulesDialog', () => {
     await press('Not now');
     call.flush({});
     await settle();
-    expect(score()).toBe('5 points');
+    expect(upvotes()).toBe('5');
   });
 });

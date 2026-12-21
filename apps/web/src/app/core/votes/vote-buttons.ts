@@ -10,24 +10,42 @@ import { Session } from '../auth/session';
 import { describeError } from '../errors/describe-error';
 import { RulesConsent } from '../rules/rules-consent';
 import { Button } from '../../shared/ui/button';
+import { Icon } from '../../shared/ui/icon';
 
 export type VoteValue = -1 | 1;
 
 /** A post or comment as the API returns it. */
 export interface Votable {
   readonly id: string;
-  readonly score: number;
+  readonly upvotes: number;
+  readonly downvotes: number;
   readonly own_vote: VoteValue | null;
 }
 
+interface VoteCounts {
+  readonly upvotes: number;
+  readonly downvotes: number;
+}
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const exact = new Intl.NumberFormat('en');
+
+/** "1.2K" on screen, "1,234 upvotes" for a screen reader. */
+function describeCount(count: number, singular: string) {
+  return {
+    short: compact.format(count),
+    full: `${exact.format(count)} ${singular}${count === 1 ? '' : 's'}`,
+  };
+}
+
 /**
- * Up and down for a post or comment. Shows a vote at once and sends it after;
- * if the API refuses, the vote returns to what the API last confirmed. Guests
- * are sent to the login, and back afterwards.
+ * Upvote and downvote for a post or comment, each with its own count. Shows a
+ * vote at once and sends it after; if the API refuses, the vote returns to what
+ * the API last confirmed. Guests are sent to the login, and back afterwards.
  */
 @Component({
   selector: 'app-vote-buttons',
-  imports: [Button],
+  imports: [Button, Icon],
   template: `
     <div class="votes" role="group" [attr.aria-label]="label()">
       <button
@@ -39,9 +57,12 @@ export interface Votable {
         [disabled]="disabled()"
         (click)="cast(1)"
       >
-        <span aria-hidden="true">▲</span>
+        <app-icon name="thumb_up" [filled]="wanted() === 1" />
       </button>
-      <span class="score">{{ score() }}<span class="visually-hidden"> points</span></span>
+      <span class="count" data-kind="up">
+        <span aria-hidden="true">{{ upvotes().short }}</span>
+        <span class="visually-hidden">{{ upvotes().full }}</span>
+      </span>
       <button
         appButton
         variant="quiet"
@@ -51,8 +72,12 @@ export interface Votable {
         [disabled]="disabled()"
         (click)="cast(-1)"
       >
-        <span aria-hidden="true">▼</span>
+        <app-icon name="thumb_down" [filled]="wanted() === -1" />
       </button>
+      <span class="count" data-kind="down">
+        <span aria-hidden="true">{{ downvotes().short }}</span>
+        <span class="visually-hidden">{{ downvotes().full }}</span>
+      </span>
     </div>
     @if (error(); as error) {
       <p class="error" role="alert">{{ error }}</p>
@@ -73,11 +98,13 @@ export interface Votable {
       background: var(--color-accent-soft);
       color: var(--color-link);
     }
-    .score {
+    .count {
       min-inline-size: 2ch;
       font-weight: var(--weight-medium);
-      text-align: center;
       font-variant-numeric: tabular-nums;
+    }
+    .count[data-kind='up'] {
+      margin-inline-end: var(--space-2);
     }
     .error {
       margin-block-start: var(--space-1);
@@ -101,15 +128,21 @@ export class VoteButtons {
 
   /** What the API last confirmed. */
   private readonly confirmed = linkedSignal(() => ({
-    score: this.item().score,
+    upvotes: this.item().upvotes,
+    downvotes: this.item().downvotes,
     vote: this.item().own_vote,
   }));
   /** What the user chose last. Sent until the API has it. */
   protected readonly wanted = linkedSignal(() => this.item().own_vote);
-  protected readonly score = computed(() => {
-    const { score, vote } = this.confirmed();
-    return score - (vote ?? 0) + (this.wanted() ?? 0);
+  /** The confirmed counts, with the confirmed vote replaced by the wanted one. */
+  private readonly counts = computed<VoteCounts>(() => {
+    const { upvotes, downvotes, vote } = this.confirmed();
+    const wanted = this.wanted();
+    const change = (value: VoteValue) => Number(wanted === value) - Number(vote === value);
+    return { upvotes: upvotes + change(1), downvotes: downvotes + change(-1) };
   });
+  protected readonly upvotes = computed(() => describeCount(this.counts().upvotes, 'upvote'));
+  protected readonly downvotes = computed(() => describeCount(this.counts().downvotes, 'downvote'));
   protected readonly error = signal<string | null>(null);
   private sending = false;
 
@@ -137,9 +170,9 @@ export class VoteButtons {
       while (current() && this.wanted() !== this.confirmed().vote) {
         const vote = this.wanted();
         try {
-          const { score } = await this.rules.run(() => this.request(item.id, vote));
+          const { upvotes, downvotes } = await this.rules.run(() => this.request(item.id, vote));
           if (current()) {
-            this.confirmed.set({ score, vote });
+            this.confirmed.set({ upvotes, downvotes, vote });
           }
         } catch (error) {
           if (current()) {
@@ -154,7 +187,7 @@ export class VoteButtons {
     }
   }
 
-  private request(id: string, vote: VoteValue | null): Promise<{ score: number }> {
+  private request(id: string, vote: VoteValue | null): Promise<VoteCounts> {
     if (this.target() === 'post') {
       return vote === null
         ? this.api.invoke(postsWithdrawVote, { id })
