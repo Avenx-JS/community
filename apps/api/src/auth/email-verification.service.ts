@@ -212,13 +212,21 @@ export class EmailVerificationService implements OnModuleInit {
       (RowDataPacket & { user_id: string })[]
     >(VERIFICATION_TOKEN_OWNER_SQL, [tokenHash]);
     if (owners[0]) {
-      return this.confirmAddress(owners[0].user_id, tokenHash);
+      const userId = owners[0].user_id;
+      const result = await this.confirmAddress(userId, tokenHash);
+      // Token validation caches whether the address is confirmed; without
+      // this, AuthGuard would keep refusing the account until that expires.
+      this.auth.announceSessionsChanged(userId);
+      return result;
     }
     const [changes] = await this.pool.execute<
       (RowDataPacket & { user_id: string })[]
     >(EMAIL_CHANGE_OWNER_SQL, [tokenHash]);
     if (changes[0]) {
-      return this.applyChange(changes[0].user_id, tokenHash);
+      const userId = changes[0].user_id;
+      const result = await this.applyChange(userId, tokenHash);
+      this.auth.announceSessionsChanged(userId);
+      return result;
     }
     throw new BadRequestException(INVALID_EMAIL_TOKEN_MESSAGE);
   }

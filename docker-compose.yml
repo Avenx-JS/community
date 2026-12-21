@@ -35,11 +35,15 @@ services:
       timeout: 5s
       retries: 5
 
-  # Optional reverse proxy in front of the API, which runs on the host:
-  #   docker compose --profile proxy up
-  # deploy/nginx/community.conf passes GET /notifications/stream through
-  # unbuffered (Server-Sent Events) and keeps it open; the API's heartbeat
-  # keeps it from timing out. Set TRUST_PROXY_HOPS=1 for the API behind it.
+  # Optional: the web client at / and the API under /api on one origin, as in
+  # production. Build the client first (npm run build in apps/web); the API
+  # runs on the host:
+  #   docker compose --profile proxy up proxy web
+  # deploy/nginx/community.conf strips the /api prefix, passes
+  # GET /api/notifications/stream through unbuffered (Server-Sent Events) and
+  # keeps it open; the API's heartbeat keeps it from timing out. Set
+  # TRUST_PROXY_HOPS=1 for the API behind it.
+  # Without "web" the proxy still works: the browser then renders the pages.
   proxy:
     image: nginx:1.31-alpine
     container_name: community_proxy
@@ -49,8 +53,41 @@ services:
       - "${PROXY_PORT:-8080}:80"
     volumes:
       - ./deploy/nginx/community.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/web-headers.conf:/etc/nginx/web-headers.conf:ro
+      - ./apps/web/dist/web/browser:/usr/share/nginx/html:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  # Renders the public pages (apps/web/src/server.ts). No ports on purpose: it
+  # trusts X-Forwarded-For, so only the proxy may reach it.
+  web:
+    image: node:24-alpine
+    container_name: community_web
+    profiles: ["proxy"]
+    restart: always
+    init: true
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The heap stays below the limit, for buffers and the runtime.
+    mem_limit: 512m
+    command: ["node", "--max-old-space-size=384", "server/server.mjs"]
+    working_dir: /app
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:${PROXY_PORT:-8080}}
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://host.docker.internal:3000}
+    volumes:
+      - ./apps/web/dist/web:/app:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4000/_health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
 volumes:
   db_data:

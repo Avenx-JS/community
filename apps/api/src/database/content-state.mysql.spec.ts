@@ -17,7 +17,7 @@ import { visibleCommunitySql } from '../common/community-visibility';
 import {
   POST_COLUMNS,
   PostsService,
-  toPostDto,
+  toPostDtos,
   type PostRow,
 } from '../posts/posts.service';
 import {
@@ -25,6 +25,7 @@ import {
   runMigrations,
   type MigrationConnection,
 } from './migrate';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { removeTriggerRules, runSqlScript } from './sql-script';
 
 const migrations = resolve(__dirname, '../../../../data/migrations');
@@ -68,6 +69,7 @@ integration('post and comment content state (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;
@@ -221,8 +223,8 @@ integration('post and comment content state (MySQL)', () => {
       `SELECT COUNT(*) AS total FROM posts${where}`,
     );
     return {
-      // No votes and an anonymous reader: score 0, saved false.
-      items: items.map((item) => toPostDto(item, 0, false)),
+      // An anonymous reader.
+      items: await toPostDtos(pool, items),
       page: 1,
       limit: 100,
       total: counts[0].total,

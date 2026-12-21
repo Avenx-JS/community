@@ -1887,10 +1887,77 @@ refresh-token family. `POST /auth/logout-all` requires a valid access token and
 revokes all sessions belonging to that user. Expired auth-session and
 refresh-token records can be purged with periodic database maintenance.
 
-Clients must protect both credentials, never place them in URLs or logs, and
-avoid persisting refresh tokens in browser local storage. Browser clients should
-keep credentials in memory until an appropriately protected cookie-based flow
-is available; native clients should use platform secure storage.
+Clients must protect both credentials and never place them in URLs or logs.
+Native clients should use platform secure storage. Browser clients use the
+cookie described next, and never local or session storage.
+
+### Browser clients: the refresh token cookie
+
+A browser client adds `"refreshTokenDelivery": "cookie"` to the body of
+`POST /auth/register`, `POST /auth/login` and `POST /auth/refresh`. The refresh
+token then travels only in a cookie that scripts cannot read, so an XSS cannot
+steal it, and a page reload does not sign the user out:
+
+```
+Set-Cookie: refresh_token=<token>; Path=/api/auth; Expires=<refreshTokenExpiresAt>; HttpOnly; Secure; SameSite=Strict
+```
+
+- **The response body has no `refreshToken`**; everything else is the same. Keep
+  the access token in memory and send it as a bearer token.
+- **`POST /auth/refresh` with `{ "refreshTokenDelivery": "cookie" }`** reads the
+  token from the cookie and sets its successor. Call it when the application
+  starts and when the access token has expired. Rotation, reuse detection, the
+  absolute 30-day lifetime and the rate limits are those of the JSON flow.
+- **No other route accepts the cookie as a credential.** Logout needs the bearer
+  token, so refresh first if it has expired.
+
+Without the field, or with `"body"`, the JSON flow described above applies
+unchanged and any cookie is ignored. The two never mix: a token read from the
+cookie is always answered with a cookie, and a `refreshToken` in the body
+together with `cookie` is `400`. So is a misspelled field or value, which is why
+the mode is a body field: a misspelled header would be ignored, and the token
+returned in the body.
+
+**Run one refresh at a time, across all tabs.** The tabs of a browser share the
+cookie. Two refreshes that send the same token look like a replayed token, and
+reuse detection revokes the session. Use the Web Locks API
+(`navigator.locks.request`) or an equivalent.
+
+| Status | When, in cookie mode |
+| --- | --- |
+| `400` | `refreshToken` is in the body as well |
+| `401` | Refresh only: no cookie, or an invalid, expired or reused token. The cookie is cleared |
+| `403` | Not a same-origin browser request (see below). The cookie is neither read nor cleared |
+
+**What clears the cookie.** Logout, logout-all, a password change or reset,
+ending the current session with `DELETE /auth/sessions/:id`, deleting the
+account, and a refresh answered with `401`. A session ended from another device
+is covered by the last one: its next refresh here fails. The auth routes send the
+clearing header only if the request carried the cookie. `DELETE /users/me` never
+receives the cookie and always sends it.
+
+**CSRF.** Only the three routes above act on the cookie mode, and they accept it
+from the API's own origin alone. `SameSite=Strict` keeps other sites out but not a
+sibling subdomain or another port, so the API also checks `Sec-Fetch-Site`, which
+browsers set and pages cannot: it must be `same-origin`. Where a browser omits it
+(old versions, and plain HTTP outside `localhost`), the host and port of `Origin`
+must equal `Host`, so a reverse proxy must pass `Host` on unchanged, port
+included. A request with neither header is refused. `CORS_ORIGINS` grants no
+exception: a web application on another origin cannot use the cookie. Register and
+login are checked too, or another site could sign a visitor in to an account of its
+choice.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AUTH_COOKIE_PATH` | `/api/auth` | The auth routes as the browser sees them. The default fits nginx and the web client's development server, which serve the API under `/api`; use `/auth` without a prefix. It must end in `/auth` |
+| `AUTH_COOKIE_SECURE` | `true` | `false` drops `Secure`, for development only: it fails startup with `NODE_ENV=production` |
+
+Any other value fails startup. With a wrong path the browser stores the cookie but
+never sends it, and every refresh is `401`.
+
+For local development over HTTP the defaults work in Chrome and Firefox, which
+treat `http://localhost` as secure. Set `AUTH_COOKIE_SECURE=false` for Safari, or
+to open the client through a LAN address.
 
 ### Signing a native app in through the browser
 
@@ -1901,11 +1968,11 @@ A native app (today only the Avenx VS Code extension, client id
 1. The app creates a random `code_verifier` and opens the web app at
    `/authorize/vscode?client_id=avenx-vscode&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`,
    where `code_challenge` is `base64url(SHA-256(code_verifier))`.
-2. The user signs in there (`POST /auth/login`) and approves. The page calls
-   `POST /auth/app-authorizations` with its bearer token and
+2. A guest signs in first and comes back; the signed-in user approves. The page
+   calls `POST /auth/app-authorizations` with the web session's bearer token and
    `{ client_id, redirect_uri, code_challenge, code_challenge_method: "S256" }`,
-   gets `{ code, redirect_uri, expires_in }`, logs its own session out and sends
-   the browser to `redirect_uri?code=…&state=…`.
+   gets `{ code, redirect_uri, expires_in }` and sends the browser to
+   `redirect_uri?code=…&state=…`.
 3. The app checks `state` and calls `POST /auth/app-token` with
    `{ client_id, redirect_uri, code, code_verifier }`. It receives the same
    response as `POST /auth/login`: a session of its own, refreshed with
@@ -1918,8 +1985,8 @@ the schemes of editors built on VS Code. A code is stored only as a hash
 exchange, a wrong verifier included, uses it up, and every failure returns the
 same `400`. `POST /auth/app-authorizations` is limited per account
 (`AUTH_APP_AUTHORIZE_ACCOUNT_*`, 10 an hour), `POST /auth/app-token` per IP
-(`AUTH_APP_TOKEN_IP_*`, 30 an hour). The web app finds the API through
-`<meta name="community-api-url">` and must be listed in `CORS_ORIGINS`.
+(`AUTH_APP_TOKEN_IP_*`, 30 an hour). The page is
+`apps/web/src/app/features/authorize`.
 
 ### Changing your password
 
@@ -2396,10 +2463,10 @@ a deleted row. A second deletion with the old token is `401`; the `404` is only
 reachable by two concurrent requests.
 
 **Rendering retained content.** Posts and comments keep their `author_id`, so a
-client resolving the author sees the `deleted_<id>` placeholder. The API
-returns the placeholder unchanged and does not invent a display string. Clients
-should recognise the `deleted_` prefix followed by a UUID and show "deleted
-user". No registrable username has that shape.
+client still sees which content is by the same author. Their `author_username` is
+`null`; clients show "deleted user". Where an older response returns the stored
+name, it is the `deleted_<id>` placeholder, unchanged. No registrable username
+has that shape.
 
 **Restricted accounts cannot delete themselves.** The route is not
 `@AllowRestricted()`, so a suspended or banned account gets `403` with the
@@ -2618,7 +2685,9 @@ suspended and banned accounts: access to one's data does not depend on standing.
   bearer/refresh tokens, token hashes, and session identifiers. Encoded
   password hashes remain database-only. Access and refresh credentials appear
   only in the HTTPS authentication response to the requesting client and must
-  be stored securely by that client.
+  be stored securely by that client. In the
+  [cookie mode](#browser-clients-the-refresh-token-cookie) the refresh token is
+  in the `Set-Cookie` header only, never in the body.
 
 Login failures use the same `401` response for unknown accounts, incorrect
 passwords, and malformed stored hashes. Duplicate-registration errors use the
@@ -2887,7 +2956,9 @@ error are logged server-side (`HealthService`, level `warn`).
 **Exposure.** The route is public, like `GET /health`. If dependency latencies
 should not be visible from the internet, restrict it at the reverse proxy
 instead of adding authentication, which probes rarely support; see the
-commented `location` in `deploy/nginx/community.conf`.
+commented `location` in `deploy/nginx/community.conf`. Through that proxy the
+routes are `/api/health` and `/api/health/ready`; `/health` there is the web
+client and always `200`.
 
 ### Graceful shutdown
 
@@ -3483,13 +3554,16 @@ Set `CORS_ORIGINS` to a comma-separated list of exact origins, including scheme
 and port when present, with no paths or wildcard values. In development, the
 default is `http://localhost:4200,http://127.0.0.1:4200`; set the variable to
 override it or to an empty value to allow no browser origins. In production the
-default is empty, so configure the deployed web application's exact origin(s)
-explicitly. Requests without an `Origin` header remain usable for server-side
+default is empty, which suits the bundled deployment: nginx serves the web
+client and the API (under `/api`) from one origin, and same-origin requests need
+no CORS. Configure the exact origin(s) of any web application served from
+elsewhere. Requests without an `Origin` header remain usable for server-side
 clients; an unconfigured browser origin receives no CORS permission. CORS is
 not authentication or CSRF protection and does not block non-browser clients.
 
-Credentialed CORS is disabled because the API uses bearer tokens rather than
-cross-origin cookies. Preflight permits the configured API methods and the
+Credentialed CORS is disabled because the API uses bearer tokens, and its only
+cookie, the [refresh token of browser clients](#browser-clients-the-refresh-token-cookie),
+is limited to same-origin requests. Preflight permits the configured API methods and the
 `Authorization` and `Content-Type` request headers, and is cached for ten
 minutes. Browser clients should send bearer tokens explicitly; do not enable
 credentialed CORS or wildcard origins without a separately reviewed cookie and
@@ -3526,6 +3600,10 @@ own Content Security Policy (same-origin scripts and requests, inline styles),
 while every API route keeps the policy described under "Security headers and
 CORS".
 
+Behind nginx the API lives under `/api`, but the documented paths leave the
+prefix out. Swagger UI opens at `/api/docs`, but its "Try it out" requests go to
+the web client there; use it on the API's own port instead.
+
 How the document is built, and what a new route needs:
 
 - **Request schemas** come from the DTO classes through the `@nestjs/swagger`
@@ -3548,6 +3626,13 @@ How the document is built, and what a new route needs:
   `ErrorResponse` schema; a suspended or banned account receives the
   `RestrictedAccountResponse` 403 body instead. The 429 response is declared
   once, globally.
+
+The web client is generated from this document. After a change to a route or a
+schema, run `npm run api:generate` in `apps/web` and commit the result; CI fails
+otherwise ([the generated client](../web/README.md#the-generated-client)).
+`npm run openapi` writes the document alone, to `dist/openapi.json`. It uses Nest's
+preview mode, which instantiates no provider, so it needs no database or
+configuration.
 
 `src/common/swagger.spec.ts` builds the document from the full application
 and fails when a route is undocumented, lacks a summary, tag or typed success
@@ -5485,7 +5570,10 @@ Post responses use this DTO:
   "content": "Post body",
   "type": "text",
   "author_id": "user-id",
+  "author_username": "sam",
   "community_id": "community-id",
+  "community_name": "gardening",
+  "community_nsfw": false,
   "created_at": "2026-10-22T08:00:00.000Z",
   "pinned_at": null,
   "pinned_by": null,
@@ -5493,6 +5581,7 @@ Post responses use this DTO:
   "locked_at": null,
   "locked_by": null,
   "score": 3,
+  "own_vote": 1,
   "saved": false,
   "media": null
 }
@@ -5509,6 +5598,13 @@ effective edit (see [Editing posts and comments](#editing-posts-and-comments)).
 [Scores on content](#scores-on-content)). `saved` is caller-dependent: `true`
 only when the authenticated caller has saved the post, `false` otherwise and
 always `false` for an anonymous caller (see [Saved posts](#saved-posts)).
+
+**Names beside the ids.** No public route finds a user or a community by ID, so
+posts and comments carry the names a client shows: `author_username`, and on posts
+`community_name` and `community_nsfw`. `author_username` is `null` once the
+account is deleted. `community_nsfw` is the setting of the whole community and
+independent of `nsfw`, the label of this post; a client blurs the post when either
+is `true`. Each is read with one statement per page (`src/common/content-names.ts`).
 
 ### Sorting and ranking
 
@@ -6215,9 +6311,8 @@ listing indexes that pair the filter with the sort order are separate work.
 `GET /posts/:postId/comments` is public and returns
 `{ "post_id", "comments" }`. Comments are nested recursively through `replies`;
 each comment contains its `id`, `post_id`, `author_id`, `parent_id`, `content`,
-`created_at`, `edited_at`, `locked_at`, `locked_by`, `score` (see
-[Scores on content](#scores-on-content)) and
-`replies`. The roots and the siblings at every depth are ordered by `sort`
+`author_username`, `created_at`, `edited_at`, `locked_at`, `locked_by`, `score` and
+`own_vote` (see [Scores on content](#scores-on-content)) and `replies`. The roots and the siblings at every depth are ordered by `sort`
 (see [Comment sorts](#comment-sorts)), chronologically by default
 (`created_at` ascending, then `id` ascending), making the thread order stable.
 `sort` is the route's only query property; any other, `page` included, is
@@ -6264,13 +6359,15 @@ Each item is:
   "post_id": "post-id",
   "parent_id": "parent-comment-id",
   "author_id": "user-id",
+  "author_username": "sam",
   "content": "Text",
   "created_at": "2026-10-22T08:00:00.000Z",
   "edited_at": null,
   "locked_at": null,
   "locked_by": null,
   "reply_count": 3,
-  "score": 5
+  "score": 5,
+  "own_vote": null
 }
 ```
 
@@ -6528,7 +6625,13 @@ Every post and comment response carries `score`, the sum of all vote values,
 `GET /communities/:name/posts`, `GET /users/:username/posts`, pin, create), the
 thread's `CommentResponse`, the flat `CommentReplyResponse` and
 `UserCommentResponse`. Score is public; it belongs on the content, and the
-authenticated `GET …/vote` exists only for the caller's own `value`.
+authenticated `GET …/vote` reads the score and the caller's own `value` of one item.
+
+`PostResponse`, `CommentResponse` and `CommentReplyResponse` also carry `own_vote`:
+the caller's own vote (`1` or `-1`), `null` without one and always `null` for an
+anonymous caller. Like `saved` it is bound to the caller and read with one statement
+per page (`loadOwnVotes` in `src/votes/own-votes.ts`), so that a client need not ask
+for every item of a listing.
 
 Scores are loaded per page, never per row: after the page is selected, one
 statement aggregates the page's ids
@@ -6683,7 +6786,8 @@ may run as a page) and `Cache-Control: private, max-age=300`, short because
 visibility follows content that can be removed at any time. A removed post's
 file is `404` to its reviewers too; they see the post itself.
 
-**`url`** is `/media/:id/file`, relative to the API, so every read goes
+**`url`** is `/media/:id/file`, relative to the API (`/api/media/:id/file`
+for a browser behind the proxy), so every read goes
 through this rule. With `MEDIA_PUBLIC_BASE_URL` set, `url` points at that base
 plus the storage key instead (a CDN or a public bucket), and fetching the file
 no longer passes the rule: the unguessable key is then the only protection.
@@ -8072,7 +8176,8 @@ data: {"reason":"session_ended"}
   comment line every `NOTIFICATION_STREAM_HEARTBEAT_SECONDS` (25) keeps idle
   streams below proxy timeouts. `docker compose --profile proxy up` starts
   nginx with `deploy/nginx/community.conf`, which turns buffering and gzip
-  off for the stream and allows it an hour of read time; set
+  off for the stream (`/api/notifications/stream` there) and allows it an hour
+  of read time; set
   `TRUST_PROXY_HOPS=1` for the API behind it.
 
 #### Web Push

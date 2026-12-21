@@ -36,6 +36,8 @@ import type {
   ListCommentRepliesDto,
   ListCommentThreadDto,
 } from './dto/list-comment-replies.dto';
+import { loadAuthorUsernames } from '../common/content-names';
+import { loadOwnVotes, type OwnVote } from '../votes/own-votes';
 import { loadVoteScores } from '../votes/vote-scores';
 import {
   canReviewRemovedContent,
@@ -184,6 +186,8 @@ export interface CommentDto {
   id: string;
   post_id: string;
   author_id: string;
+  // Null once the author's account is deleted.
+  author_username: string | null;
   parent_id: string | null;
   content: string;
   created_at: string;
@@ -195,6 +199,8 @@ export interface CommentDto {
   locked_by: string | null;
   // Sum of all vote values; 0 without votes.
   score: number;
+  // Caller-dependent: the viewer's own vote; null without one.
+  own_vote: OwnVote | null;
   replies: CommentNodeDto[];
   // Present only on a removed comment, and only for a reviewer.
   removed?: true;
@@ -304,6 +310,8 @@ export interface CommentReplyDto {
   post_id: string;
   parent_id: string | null;
   author_id: string;
+  // Null once the author's account is deleted.
+  author_username: string | null;
   content: string;
   created_at: string;
   edited_at: string | null;
@@ -311,6 +319,8 @@ export interface CommentReplyDto {
   locked_by: string | null;
   reply_count: number;
   score: number;
+  // Caller-dependent: the viewer's own vote; null without one.
+  own_vote: OwnVote | null;
 }
 
 export interface CommentReplyListDto {
@@ -384,11 +394,14 @@ export class CommentsService {
       ? await isReviewer()
       : false;
 
-    // One grouped aggregate for the whole (bounded) thread.
-    const scores = await loadVoteScores(
+    // One statement each for the whole (bounded) thread.
+    const shown = rows.filter((row) => !row.removed_at || showRemoved);
+    const ids = shown.map((row) => row.id);
+    const scores = await loadVoteScores(this.pool, 'comment', ids);
+    const ownVotes = await loadOwnVotes(this.pool, 'comment', viewerId, ids);
+    const usernames = await loadAuthorUsernames(
       this.pool,
-      'comment',
-      rows.map((row) => row.id),
+      shown.map((row) => row.author_id),
     );
     const nodes = new Map<string, CommentNodeDto>();
     for (const row of rows) {
@@ -408,6 +421,7 @@ export class CommentsService {
         id: row.id,
         post_id: row.post_id,
         author_id: row.author_id,
+        author_username: usernames.get(row.author_id) ?? null,
         parent_id: row.parent_id,
         content: row.content,
         created_at: createdAt,
@@ -415,6 +429,7 @@ export class CommentsService {
         locked_at: toIsoOrNull(row.locked_at),
         locked_by: row.locked_by ?? null,
         score: scores.get(row.id) ?? 0,
+        own_vote: ownVotes.get(row.id) ?? null,
         replies: [],
         ...(row.removed_at ? toRemovalState(row) : {}),
       });
@@ -497,7 +512,10 @@ export class CommentsService {
       (row) => !row.removed_at || showRemoved || row === target,
     );
     const dtos = new Map(
-      (await this.toReplyDtos(this.pool, shown)).map((dto) => [dto.id, dto]),
+      (await this.toReplyDtos(this.pool, shown, viewerId)).map((dto) => [
+        dto.id,
+        dto,
+      ]),
     );
     const toItem = (
       row: CommentReplyRow & RemovalStateRow,
@@ -547,6 +565,7 @@ export class CommentsService {
       `parent_id = ? AND ${VISIBLE_COMMENT_SQL}`,
       [commentId],
       query,
+      viewerId,
     );
   }
 
@@ -562,15 +581,17 @@ export class CommentsService {
       `post_id = ? AND parent_id IS NULL AND ${VISIBLE_COMMENT_SQL}`,
       [postId],
       query,
+      viewerId,
     );
   }
 
-  // Three statements whatever the page size: the page, its total, and one
-  // grouped reply count over the page's ids (skipped for an empty page).
+  // The same few statements whatever the page size: the page, its total, and
+  // those of toReplyDtos.
   private async listComments(
     where: string,
     values: string[],
     query: ListCommentRepliesDto,
+    viewerId?: string,
   ): Promise<CommentReplyListDto> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -585,7 +606,7 @@ export class CommentsService {
       (RowDataPacket & { total: number | string })[]
     >(`SELECT COUNT(*) AS total FROM comments WHERE ${where}`, values);
     return {
-      items: await this.toReplyDtos(this.pool, rows),
+      items: await this.toReplyDtos(this.pool, rows, viewerId),
       page,
       limit,
       total: Number(countRows[0]?.total ?? 0),
@@ -596,7 +617,11 @@ export class CommentsService {
   // One comment as the flat item of the paginated routes, read on the
   // caller's connection (inside its transaction). The response of
   // PATCH /comments/:id and POST /comments/:id/lock.
-  async readFlat(executor: Executor, id: string): Promise<CommentReplyDto> {
+  async readFlat(
+    executor: Executor,
+    id: string,
+    viewerId: string,
+  ): Promise<CommentReplyDto> {
     const [rows] = await executor.execute<CommentReplyRow[]>(
       `SELECT ${COMMENT_REPLY_COLUMNS} FROM comments WHERE id = ? LIMIT 1`,
       [id],
@@ -604,24 +629,31 @@ export class CommentsService {
     if (!rows[0]) {
       throw new Error(`Comment ${id} could not be retrieved`);
     }
-    const [dto] = await this.toReplyDtos(executor, [rows[0]]);
+    const [dto] = await this.toReplyDtos(executor, [rows[0]], viewerId);
     return dto;
   }
 
-  // Flat comments with their reply counts and scores: two grouped queries
-  // over the rows' ids, whatever their number.
+  // Flat comments with their reply counts, scores, author names and the
+  // viewer's own votes: one query each, whatever the number of rows.
   private async toReplyDtos(
     executor: Executor,
     rows: CommentReplyRow[],
+    viewerId?: string,
   ): Promise<CommentReplyDto[]> {
     const ids = rows.map((row) => row.id);
     const replyCounts = await this.countReplies(executor, ids);
     const scores = await loadVoteScores(executor, 'comment', ids);
+    const ownVotes = await loadOwnVotes(executor, 'comment', viewerId, ids);
+    const usernames = await loadAuthorUsernames(
+      executor,
+      rows.map((row) => row.author_id),
+    );
     return rows.map((row) => ({
       id: row.id,
       post_id: row.post_id,
       parent_id: row.parent_id,
       author_id: row.author_id,
+      author_username: usernames.get(row.author_id) ?? null,
       content: row.content,
       created_at: new Date(row.created_at).toISOString(),
       edited_at: toIsoOrNull(row.edited_at),
@@ -629,6 +661,7 @@ export class CommentsService {
       locked_by: row.locked_by ?? null,
       reply_count: replyCounts.get(row.id) ?? 0,
       score: scores.get(row.id) ?? 0,
+      own_vote: ownVotes.get(row.id) ?? null,
     }));
   }
 
@@ -736,7 +769,7 @@ export class CommentsService {
         });
       }
 
-      const dto = await this.readFlat(connection, id);
+      const dto = await this.readFlat(connection, id, actorId);
 
       await connection.commit();
       return dto;
@@ -915,11 +948,13 @@ export class CommentsService {
         excerpt: comment.content,
       });
 
+      const usernames = await loadAuthorUsernames(connection, [authorId]);
       await connection.commit();
       return {
         id: comment.id,
         post_id: comment.post_id,
         author_id: comment.author_id,
+        author_username: usernames.get(authorId) ?? null,
         parent_id: comment.parent_id,
         content: comment.content,
         created_at: new Date(comment.created_at).toISOString(),
@@ -928,6 +963,7 @@ export class CommentsService {
         locked_by: comment.locked_by ?? null,
         // A new comment has no votes yet.
         score: 0,
+        own_vote: null,
         replies: [],
       };
     } catch (error) {

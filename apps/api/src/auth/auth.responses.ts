@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { RestrictedAccountResponse } from '../common/openapi';
 
 export class AuthRestrictionResponse extends RestrictedAccountResponse {
@@ -9,6 +9,7 @@ export class AuthRestrictionResponse extends RestrictedAccountResponse {
   id!: string;
 }
 import type { AuthResponse } from './auth.service';
+import type { CookieAuthResponse } from './refresh-token-cookie';
 
 export class PasswordForgotResponse {
   @ApiProperty({
@@ -56,6 +57,11 @@ export class AuthTokensResponse implements AuthResponse {
   })
   restriction?: AuthRestrictionResponse;
 }
+
+// The answer with refreshTokenDelivery cookie.
+export class CookieAuthTokensResponse
+  extends OmitType(AuthTokensResponse, ['refreshToken'] as const)
+  implements CookieAuthResponse {}
 
 export class SessionResponse {
   @ApiProperty({ description: 'Session ID, for DELETE /auth/sessions/{id}.' })

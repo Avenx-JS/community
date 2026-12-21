@@ -21,6 +21,7 @@ import {
 } from '../src/posts/posts.service';
 import { answerSavedFlags } from './fakes/saved-posts';
 import { answerVoteScores } from './fakes/vote-scores';
+import { answerContentNames } from './fakes/content-names';
 
 interface FakePost {
   id: string;
@@ -211,6 +212,10 @@ describe('Ranked listings, the feed and comment permalinks (e2e)', () => {
     });
 
     const execute = (sql: string, values: unknown[] = []) => {
+      const contentNames = answerContentNames(sql, values);
+      if (contentNames) {
+        return Promise.resolve(contentNames);
+      }
       const scores = answerVoteScores(sql, values);
       if (scores) {
         return Promise.resolve(scores);
@@ -525,6 +530,7 @@ describe('Ranked listings, the feed and comment permalinks (e2e)', () => {
           post_id: 'p-fresh',
           parent_id: 'm-child',
           author_id: 'author-m-leaf',
+          author_username: 'name_of_author-m-leaf',
           content: 'Text of m-leaf',
           created_at: '2026-11-10T12:00:00.000Z',
           edited_at: null,
@@ -532,6 +538,7 @@ describe('Ranked listings, the feed and comment permalinks (e2e)', () => {
           locked_by: null,
           reply_count: 0,
           score: 0,
+          own_vote: null,
         },
         ancestors: [
           expect.objectContaining({ id: 'm-root', reply_count: 1 }),

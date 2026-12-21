@@ -21,6 +21,7 @@ import {
 } from './fakes/community-rules-store';
 import { answerVoteScores, type FakeVote } from './fakes/vote-scores';
 import { REMOVED_CONTENT_REVIEWER_SQL } from '../src/common/removed-content';
+import { answerContentNames } from './fakes/content-names';
 
 interface TestNotification {
   id: string;
@@ -215,6 +216,10 @@ describe('Comment endpoints (e2e)', () => {
     const pool = {
       execute: async (sql: string, values: unknown[]) => {
         queryCalls.push({ sql, values });
+        const names = answerContentNames(sql, values, votes);
+        if (names) {
+          return names;
+        }
         const scoreAnswer = answerVoteScores(sql, values, votes);
         if (scoreAnswer) {
           return scoreAnswer;
@@ -883,6 +888,7 @@ describe('Comment endpoints (e2e)', () => {
     expect(Object.keys(topLevel.body).sort()).toEqual(
       [
         'author_id',
+        'author_username',
         'content',
         'created_at',
         'id',
@@ -893,6 +899,7 @@ describe('Comment endpoints (e2e)', () => {
         'locked_at',
         'locked_by',
         'score',
+        'own_vote',
       ].sort(),
     );
     expect(topLevel.body).not.toHaveProperty('email');
@@ -1605,6 +1612,7 @@ describe('Comment endpoints (e2e)', () => {
             post_id: 'post-1',
             parent_id: 'root-1',
             author_id: 'user-2',
+            author_username: 'name_of_user-2',
             content: 'Reply',
             created_at: '2026-10-22T08:01:00.000Z',
             edited_at: null,
@@ -1612,6 +1620,7 @@ describe('Comment endpoints (e2e)', () => {
             locked_by: null,
             reply_count: 1,
             score: 0,
+            own_vote: null,
           },
         ],
         page: 1,
@@ -1899,6 +1908,28 @@ describe('Comment endpoints (e2e)', () => {
       expect(scoreQueries()).toHaveLength(2);
     });
 
+    it('shows the caller their own votes in the tree and the flat listings', async () => {
+      votes.push({
+        user_id: 'user-1',
+        target_type: 'comment',
+        target_id: 'root-2',
+        value: 1,
+      });
+      const get = async (path: string) =>
+        (
+          await request(app.getHttpServer())
+            .get(path)
+            .set('Authorization', 'Bearer valid-token')
+            .expect(200)
+        ).body as unknown;
+      expect(await get('/posts/post-1/comments')).toMatchObject({
+        comments: [{ own_vote: null }, { id: 'root-2', own_vote: 1 }],
+      });
+      expect(await get('/posts/post-1/comments/top-level')).toMatchObject({
+        items: [{ own_vote: null }, { id: 'root-2', own_vote: 1 }],
+      });
+    });
+
     it('answers a new comment with score 0 without querying votes', async () => {
       const created = await request(app.getHttpServer())
         .post('/posts/post-1/comments')
@@ -1935,6 +1966,7 @@ describe('Comment endpoints (e2e)', () => {
         post_id: 'post-1',
         parent_id: null,
         author_id: 'user-1',
+        author_username: 'name_of_user-1',
         content: 'Corrected',
         created_at: '2026-10-22T08:00:00.000Z',
         edited_at: editClock,
@@ -1942,6 +1974,7 @@ describe('Comment endpoints (e2e)', () => {
         locked_by: null,
         reply_count: 1,
         score: 0,
+        own_vote: null,
       });
 
       // The reply chain beneath it is untouched.

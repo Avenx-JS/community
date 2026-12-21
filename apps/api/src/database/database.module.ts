@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { createPool } from 'mysql2/promise';
 import { MYSQL_POOL } from '../auth/auth.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 
 @Module({
   providers: [
@@ -13,6 +14,7 @@ import { MYSQL_POOL } from '../auth/auth.service';
           user: process.env.MYSQL_USER,
           password: process.env.MYSQL_PASSWORD,
           database: process.env.MYSQL_DATABASE,
+          charset: MYSQL_CHARSET,
           connectionLimit: 10,
           waitForConnections: true,
           queueLimit: 0,

@@ -47,7 +47,9 @@ function pool(answer: (sql: string) => unknown) {
 }
 
 function authService(session: unknown = { accessToken: 'a' }) {
-  const createSessionForUser = jest.fn(() => Promise.resolve(session));
+  const createSessionForUser = jest.fn<
+    (userId: string, origin: unknown) => Promise<unknown>
+  >(() => Promise.resolve(session));
   return {
     createSessionForUser,
     service: { createSessionForUser } as unknown as AuthService,

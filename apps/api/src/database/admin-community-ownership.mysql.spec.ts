@@ -20,6 +20,7 @@ import {
   runMigrations,
   type MigrationConnection,
 } from './migrate';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const migrations = resolve(__dirname, '../../../../data/migrations');
@@ -50,6 +51,7 @@ integration('admin community ownership (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   let connection: Connection;
   let pool: Pool;

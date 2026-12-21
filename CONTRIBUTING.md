@@ -28,7 +28,7 @@ Before creating a contribution, please:
 | `data/community.sql` | The full-install database snapshot |
 | `data/migrations/` | Schema migrations, `NNN_snake_case_description.sql` |
 | `deploy/` | Deployment configuration (nginx) |
-| `docker-compose.yml` | MySQL and Redis for local development |
+| `docker-compose.yml` | MySQL and Redis for local development, and the optional nginx proxy with the rendering process of the web client |
 
 [`apps/api/README.md`](apps/api/README.md) is the authoritative description
 of the API: every route, its rules, and the reasoning behind them. Read the
@@ -76,9 +76,15 @@ section for the area you change before you change it.
    npm start
    ```
 
+   It opens on `http://localhost:4200` and proxies `/api` to the API on port
+   3000. To run both behind nginx as in production, see
+   [Deployment](README.md#deployment).
+
 ## Tests
 
-All commands run from `apps/api`.
+### API
+
+Run these commands from `apps/api`.
 
 | Command | What it runs |
 | --- | --- |
@@ -91,10 +97,32 @@ The MySQL integration specs create and drop scratch databases, so they need
 `MYSQL_*` credentials with those rights. Never point them at a database you
 care about.
 
+### Web client
+
+Run these commands from `apps/web`.
+
+| Command | What it runs |
+| --- | --- |
+| `npm test -- --watch=false` | Unit specs (`src/**/*.spec.ts`), once. `npm test` alone watches for changes. |
+| `npm run lint` | ESLint with Prettier, the template accessibility rules and the [dependency rule](apps/web/README.md#dependency-rule) |
+| `npm run build` | The production build, including the strict template checks and the bundle budgets |
+| `npm run e2e` | The [end-to-end tests](apps/web/README.md#end-to-end-tests) in Chromium, against the real API and a scratch MySQL database |
+| `npm run e2e:deployment` | The [deployment test](apps/web/README.md#deployment-test): the production build behind nginx, with Docker |
+
+GitHub Actions runs the first three on every pull request that changes `apps/web`
+(`.github/workflows/web.yml`). A second workflow (`api-client.yml`) checks that the
+generated API client matches the API, and a third (`e2e.yml`) runs the end-to-end
+tests and the deployment test with a MySQL service.
+
+### What to test
+
 Every change should come with tests:
 
 * A service or controller change: unit specs next to the code.
 * A new or changed route: an e2e spec, including its error answers.
+* A web component, service or route: unit specs next to the code.
+* A change to the flow from the feed to a published comment: the web end-to-end
+  test (`apps/web/e2e`).
 * A migration: a migration spec (`src/database/*-migration.spec.ts`) and a
   MySQL spec that applies it through the real runner.
 * A bug fix: a regression test that fails without the fix.
@@ -108,7 +136,9 @@ a file's existing line endings.
 
 ## Code Style
 
-* Run `npm run lint` before you open a pull request.
+* Run `npm run lint` in each app you changed before you open a pull request. In
+  `apps/api` it also fixes what it can; in `apps/web` it only reports, and
+  `npm run lint -- --fix` fixes.
 * **Format only the files you changed.** Run `npx eslint --fix <files>` on
   them (its Prettier rule keeps each file's line endings) instead of running
   Prettier over a folder, which rewrites unrelated files and their line
@@ -138,6 +168,8 @@ Schema changes follow the rules in
 * Document every route with the OpenAPI decorators (`@ApiOperation`,
   `@ApiAuthenticated`, `@ApiErrorResponses`, typed response classes).
   `src/common/swagger.spec.ts` fails for an undocumented route.
+* Run `npm run api:generate` in `apps/web` and commit the result, so that the web
+  client's generated API code matches. CI checks it.
 * Update `apps/api/README.md` when behavior, a rule, or an error answer
   changes.
 * Never return or log secrets, tokens, password hashes or email addresses,

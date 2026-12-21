@@ -19,6 +19,7 @@ import {
   postListingStatements,
   PostsService,
 } from '../posts/posts.service';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const snapshot = readFileSync(
@@ -199,6 +200,7 @@ integration('GET /feed sources (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   const accepting = {
     assertAcceptedOrThrow: () => Promise.resolve(),

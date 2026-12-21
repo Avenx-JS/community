@@ -1,8 +1,44 @@
 import { Routes } from '@angular/router';
-import { AuthorizeApp } from './authorize/authorize-app';
-import { Home } from './home/home';
 
 export const routes: Routes = [
-  { path: '', component: Home, pathMatch: 'full' },
-  { path: 'authorize/vscode', component: AuthorizeApp, title: 'Sign in to Avenx for VS Code' },
+  {
+    path: '',
+    // Without 'full' the empty path matches every URL, and the home chunk
+    // would load on unknown ones too.
+    pathMatch: 'full',
+    loadChildren: () => import('./features/home/home.routes').then((m) => m.homeRoutes),
+  },
+  {
+    path: 'posts',
+    loadChildren: () => import('./features/posts/posts.routes').then((m) => m.postsRoutes),
+  },
+  {
+    path: 'auth',
+    loadChildren: () => import('./features/auth/auth.routes').then((m) => m.authRoutes),
+  },
+  {
+    path: 'account',
+    loadChildren: () => import('./features/account/account.routes').then((m) => m.accountRoutes),
+  },
+  {
+    path: 'moderation',
+    loadChildren: () =>
+      import('./features/moderation/moderation.routes').then((m) => m.moderationRoutes),
+  },
+  {
+    // Signing a native app in (the Avenx VS Code extension).
+    path: 'authorize',
+    loadChildren: () =>
+      import('./features/authorize/authorize.routes').then((m) => m.authorizeRoutes),
+  },
+  {
+    path: 'admin',
+    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
+  },
+  // Must stay last: it matches everything.
+  {
+    path: '**',
+    title: 'Page not found | Avenx.js Community',
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+  },
 ];

@@ -25,6 +25,7 @@ import {
   runMigrations,
   type MigrationConnection,
 } from './migrate';
+import { MYSQL_CHARSET } from './mysql-charset';
 import { runSqlScript } from './sql-script';
 
 const migrations = resolve(__dirname, '../../../../data/migrations');
@@ -59,6 +60,7 @@ integration('password reset (MySQL)', () => {
     port: Number(process.env.MYSQL_PORT ?? 3306),
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
+    charset: MYSQL_CHARSET,
   };
   const OLD_PASSWORD = 'correct-horse-battery';
   const NEW_PASSWORD = 'brand-new-horse-battery';

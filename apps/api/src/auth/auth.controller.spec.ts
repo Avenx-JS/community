@@ -7,6 +7,7 @@ import type { AuthenticatedRequest } from './auth.guard';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuthService } from './auth.service';
 import type { AuthResponse } from './auth.service';
+import { RefreshTokenCookie } from './refresh-token-cookie';
 import { NameAvailabilityService } from '../common/name-availability.service';
 
 describe('AuthController', () => {
@@ -104,6 +105,7 @@ describe('AuthController', () => {
         { provide: AuthService, useValue: authService },
         { provide: AuthRateLimitService, useValue: rateLimitService },
         { provide: NameAvailabilityService, useValue: {} },
+        RefreshTokenCookie,
       ],
     }).compile();
 
@@ -125,6 +127,7 @@ describe('AuthController', () => {
     await expect(
       controller.login(login, request as never, response as never),
     ).resolves.toEqual(loginResponse);
+    // The JSON flow never touches cookies: the mock has no cookie().
     expect(registerCalls).toEqual([registration]);
     expect(loginCalls).toEqual([login]);
     expect(rateLimitCalls).toEqual([
@@ -136,13 +139,57 @@ describe('AuthController', () => {
     ]);
   });
 
+  it('delivers the refresh token as a cookie on request, not to the service', async () => {
+    const response = { setHeader: jest.fn(), cookie: jest.fn() };
+    const login = { identifier: 'sample@example.com', password: 'password' };
+    const body = await controller.login(
+      { ...login, refreshTokenDelivery: 'cookie' },
+      {
+        ip: '192.0.2.1',
+        headers: { 'sec-fetch-site': 'same-origin' },
+      } as never,
+      response as never,
+    );
+    expect(body).not.toHaveProperty('refreshToken');
+    expect(body).toMatchObject({ accessToken: 'login-token' });
+    expect(loginCalls).toEqual([login]);
+    expect(response.cookie).toHaveBeenCalledWith(
+      'refresh_token',
+      'registration-refresh-token',
+      expect.objectContaining({
+        httpOnly: true,
+        expires: new Date(loginResponse.refreshTokenExpiresAt),
+      }),
+    );
+  });
+
+  it('refuses cookie delivery to another site before counting the attempt', async () => {
+    await expect(
+      controller.refresh(
+        { refreshTokenDelivery: 'cookie' },
+        {
+          ip: '192.0.2.1',
+          headers: {
+            'sec-fetch-site': 'cross-site',
+            cookie: 'refresh_token=token',
+          },
+        } as never,
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(rateLimitCalls).toEqual([]);
+    expect(refreshCalls).toEqual([]);
+  });
+
   it('logs out the bearer token authenticated by the guard', async () => {
     const request = {
       accessToken: 'current-session-token',
       user: { id: 'user-id' },
     } as AuthenticatedRequest;
+    const response = { clearCookie: jest.fn() };
 
-    await controller.logout(request);
+    await controller.logout(request, response as never);
+    expect(response.clearCookie).not.toHaveBeenCalled();
 
     expect(logoutCalls).toEqual(['current-session-token']);
   });
@@ -162,7 +209,7 @@ describe('AuthController', () => {
       accessToken: 'current-session-token',
       user: { id: 'user-id' },
     } as AuthenticatedRequest;
-    await controller.logoutAll(authenticatedRequest);
+    await controller.logoutAll(authenticatedRequest, response as never);
 
     expect(refreshCalls).toEqual(['current-refresh-token']);
     expect(logoutAllCalls).toEqual(['user-id']);

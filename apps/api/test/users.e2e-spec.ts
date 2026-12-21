@@ -29,6 +29,7 @@ import {
 import { answerVoteScores } from './fakes/vote-scores';
 import { answerSavedFlags } from './fakes/saved-posts';
 import { USER_PROFILE_SQL } from '../src/users/users.service';
+import { answerContentNames } from './fakes/content-names';
 
 type UserFixture = Record<string, string | Date | null>;
 type Row = Record<string, unknown>;
@@ -258,6 +259,10 @@ describe('User profile endpoints (e2e)', () => {
       const savedAnswer = answerSavedFlags(sql, values);
       if (savedAnswer) {
         return Promise.resolve(savedAnswer);
+      }
+      const names = answerContentNames(sql, values);
+      if (names) {
+        return Promise.resolve(names);
       }
       const scoreAnswer = answerVoteScores(sql, values);
       if (scoreAnswer) {
@@ -1192,7 +1197,10 @@ describe('User profile endpoints (e2e)', () => {
       expect(Object.keys(body.items[0]).sort()).toEqual(
         [
           'author_id',
+          'author_username',
           'community_id',
+          'community_name',
+          'community_nsfw',
           'content',
           'created_at',
           'id',
@@ -1202,6 +1210,7 @@ describe('User profile endpoints (e2e)', () => {
           'locked_at',
           'locked_by',
           'score',
+          'own_vote',
           'saved',
           'media',
           'flair',
