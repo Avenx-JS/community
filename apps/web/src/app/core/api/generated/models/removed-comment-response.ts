@@ -10,6 +10,11 @@ export interface RemovedCommentResponse {
   author_username: string | null;
   content: string;
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
   edited_at: string | null;
   id: string;
 
@@ -52,4 +57,9 @@ export interface RemovedCommentResponse {
    * Sum of all vote values on the comment; 0 without votes.
    */
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

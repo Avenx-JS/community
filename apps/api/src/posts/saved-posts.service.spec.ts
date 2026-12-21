@@ -117,7 +117,7 @@ describe('SavedPostsService', () => {
           row('p1', '2026-11-01T08:00:00.000Z'),
         ],
         [{ total: '2' }],
-        [{ target_id: 'p1', score: '3' }],
+        [{ target_id: 'p1', upvotes: '3', downvotes: '0' }],
       ];
 
       const result = await service.list('user-1', {});

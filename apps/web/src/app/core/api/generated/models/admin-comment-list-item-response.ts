@@ -13,6 +13,11 @@ export interface AdminCommentListItemResponse {
   community_name: string;
   community_state: 'active' | 'suspended' | 'deleted';
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
   edited_at: string | null;
 
   /**
@@ -36,4 +41,9 @@ export interface AdminCommentListItemResponse {
   removal: (AdminRemovalResponse & {
 }) | null;
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

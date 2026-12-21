@@ -29,7 +29,7 @@ import {
   type UserCommentDto,
 } from '../users/user-activity.service';
 import type { UserSummary } from '../users/users.service';
-import { loadVoteScores } from '../votes/vote-scores';
+import { loadVoteScores, NO_VOTES } from '../votes/vote-scores';
 import { loadMediaByIds } from '../media/media-dto';
 import type {
   SearchQueryDto,
@@ -328,7 +328,7 @@ export class SearchService {
         edited_at: row.edited_at === null ? null : iso(row.edited_at),
         post_title: row.post_title,
         community_name: row.community_name,
-        score: scores.get(row.id) ?? 0,
+        ...(scores.get(row.id) ?? NO_VOTES),
       })),
       total: await this.count(query),
     };

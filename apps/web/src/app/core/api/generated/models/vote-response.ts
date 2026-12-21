@@ -3,6 +3,11 @@
 
 export interface VoteResponse {
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
   id: string;
 
   /**
@@ -11,6 +16,11 @@ export interface VoteResponse {
   score: number;
   target_id: string;
   target_type: 'post' | 'comment';
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
   user_id: string;
   value: -1 | 1;
 }

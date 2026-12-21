@@ -62,6 +62,8 @@ interface AdminContentBase {
   created_at: string;
   edited_at: string | null;
   score: number;
+  upvotes: number;
+  downvotes: number;
   locked_at: string | null;
   // Null while visible.
   removal: AdminRemoval | null;
@@ -75,8 +77,6 @@ export interface AdminPostListItem extends AdminContentBase {
 
 export interface AdminPostDetail extends AdminPostListItem {
   content: string | null;
-  upvotes: number;
-  downvotes: number;
   // Every comment, removed ones included.
   comment_count: number;
   // Platform reports about the post, open or under review, not withdrawn.
@@ -98,8 +98,6 @@ export interface AdminCommentDetail extends Omit<
   'excerpt'
 > {
   content: string;
-  upvotes: number;
-  downvotes: number;
   // Direct replies, removed ones included.
   reply_count: number;
   open_report_count: number;
@@ -130,6 +128,8 @@ interface ContentRow extends RowDataPacket {
   created_at: Date | string;
   edited_at: Date | string | null;
   score: number | string;
+  upvotes: number | string;
+  downvotes: number | string;
   locked_at: Date | string | null;
   removed_at: Date | string | null;
   removed_by: string | null;
@@ -146,8 +146,6 @@ interface PostRow extends ContentRow {
 
 interface PostDetailRow extends PostRow {
   content: string | null;
-  upvotes: number | string;
-  downvotes: number | string;
   comment_count: number | string;
   open_report_count: number | string;
 }
@@ -165,8 +163,6 @@ interface CommentRow extends CommentFieldsRow {
 
 interface CommentDetailRow extends CommentFieldsRow {
   content: string;
-  upvotes: number | string;
-  downvotes: number | string;
   reply_count: number | string;
   open_report_count: number | string;
 }
@@ -210,7 +206,7 @@ const stateFilter = (
 const SHARED_COLUMNS = (x: string) => `${x}.id, c.id AS community_id,
          c.name AS community_name, ${COMMUNITY_STATE_SQL} AS community_state,
          ${x}.author_id, ${visibleUsername('author')} AS author_username,
-         ${x}.created_at, ${x}.edited_at, ${x}.score, ${x}.locked_at,
+         ${x}.created_at, ${x}.edited_at, ${x}.score, ${x}.upvotes, ${x}.downvotes, ${x}.locked_at,
          ${x}.removed_at, ${x}.removed_by, ${visibleUsername('remover')} AS removed_by_username,
          ${x}.removal_reason, ${x}.removed_by_admin`;
 
@@ -236,13 +232,13 @@ const OPEN_REPORTS = (type: 'post' | 'comment', id: string) =>
             AND ur.status IN ('open', 'under_review') AND ur.withdrawn_at IS NULL)`;
 
 // One row, so correlated subqueries are fine, as in GET /admin/communities/:id.
-export const ADMIN_POST_DETAIL_SQL = `SELECT ${POST_COLUMNS}, p.content, p.upvotes, p.downvotes,
+export const ADMIN_POST_DETAIL_SQL = `SELECT ${POST_COLUMNS}, p.content,
          (SELECT COUNT(*) FROM comments x WHERE x.post_id = p.id) AS comment_count,
          ${OPEN_REPORTS('post', 'p.id')} AS open_report_count
        ${POST_FROM}
        WHERE p.id = ? LIMIT 1`;
 
-export const ADMIN_COMMENT_DETAIL_SQL = `SELECT ${COMMENT_COLUMNS}, cm.content, cm.upvotes, cm.downvotes,
+export const ADMIN_COMMENT_DETAIL_SQL = `SELECT ${COMMENT_COLUMNS}, cm.content,
          (SELECT COUNT(*) FROM comments x WHERE x.parent_id = cm.id) AS reply_count,
          ${OPEN_REPORTS('comment', 'cm.id')} AS open_report_count
        ${COMMENT_FROM}
@@ -295,6 +291,8 @@ function toBase(row: ContentRow): AdminContentBase {
     created_at: new Date(row.created_at).toISOString(),
     edited_at: toIso(row.edited_at),
     score: Number(row.score),
+    upvotes: Number(row.upvotes),
+    downvotes: Number(row.downvotes),
     locked_at: toIso(row.locked_at),
     removal: toRemoval(row),
   };
@@ -420,8 +418,6 @@ export class AdminContentService {
     return {
       ...toPostItem(row),
       content: row.content,
-      upvotes: Number(row.upvotes),
-      downvotes: Number(row.downvotes),
       comment_count: Number(row.comment_count),
       open_report_count: Number(row.open_report_count),
     };
@@ -442,8 +438,6 @@ export class AdminContentService {
     return {
       ...toCommentFields(row),
       content: row.content,
-      upvotes: Number(row.upvotes),
-      downvotes: Number(row.downvotes),
       reply_count: Number(row.reply_count),
       open_report_count: Number(row.open_report_count),
     };

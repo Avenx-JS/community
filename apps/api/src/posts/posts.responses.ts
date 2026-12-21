@@ -111,6 +111,20 @@ export class PostResponse implements PostDto {
   score!: number;
 
   @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
+
+  @ApiProperty({
     enum: [-1, 1],
     type: 'integer',
     nullable: true,

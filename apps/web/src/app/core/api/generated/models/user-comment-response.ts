@@ -9,6 +9,11 @@ export interface UserCommentResponse {
   community_name: string;
   content: string;
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
   edited_at: string | null;
   id: string;
   post_id: string;
@@ -22,4 +27,9 @@ export interface UserCommentResponse {
    * Sum of all vote values on the comment; 0 without votes.
    */
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

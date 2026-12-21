@@ -2224,7 +2224,9 @@ Same `sort` as the post feed. Items are flat:
   "edited_at": null,
   "post_title": "The post it is on",
   "community_name": "general",
-  "score": 2
+  "score": 2,
+  "upvotes": 3,
+  "downvotes": 1
 }
 ```
 
@@ -5581,6 +5583,8 @@ Post responses use this DTO:
   "locked_at": null,
   "locked_by": null,
   "score": 3,
+  "upvotes": 4,
+  "downvotes": 1,
   "own_vote": 1,
   "saved": false,
   "media": null
@@ -6367,6 +6371,8 @@ Each item is:
   "locked_by": null,
   "reply_count": 3,
   "score": 5,
+  "upvotes": 5,
+  "downvotes": 0,
   "own_vote": null
 }
 ```
@@ -6541,9 +6547,9 @@ all tagged `votes` in OpenAPI:
 
 | Route | Does | Success | Rule gate |
 | --- | --- | --- | --- |
-| `PUT /posts/:id/vote`, `PUT /comments/:id/vote` | Sets the caller's vote to `value` | `200`, the vote and its score | Yes |
-| `DELETE /posts/:id/vote`, `DELETE /comments/:id/vote` | Withdraws the caller's vote | `200`, `{ "score" }` | **No** |
-| `GET /posts/:id/vote`, `GET /comments/:id/vote` | Reads the caller's vote | `200`, `{ "value", "score" }` | No |
+| `PUT /posts/:id/vote`, `PUT /comments/:id/vote` | Sets the caller's vote to `value` | `200`, the vote and its counts | Yes |
+| `DELETE /posts/:id/vote`, `DELETE /comments/:id/vote` | Withdraws the caller's vote | `200`, `{ "score", "upvotes", "downvotes" }` | **No** |
+| `GET /posts/:id/vote`, `GET /comments/:id/vote` | Reads the caller's vote | `200`, `{ "value", "score", "upvotes", "downvotes" }` | No |
 
 On every route a malformed id is `400`, an unknown post or comment, or one in a
 deleted community, is `404`, and a missing token is `401`. The voter is always
@@ -6566,7 +6572,9 @@ other value, or any other property (`target_type`, `user_id`, …), returns
   "target_id": "post-id",
   "value": 1,
   "created_at": "2026-10-22T08:00:00.000Z",
-  "score": 3
+  "score": 3,
+  "upvotes": 4,
+  "downvotes": 1
 }
 ```
 
@@ -6588,7 +6596,7 @@ unknown target.
 
 Deletes the caller's vote in the same transaction shape as a vote: the target
 is locked first, so the returned score reflects the deletion. It answers `200`
-with the new score, `{ "score": 2 }`, because that is what the client has to
+with the new counts, `{ "score": 2, "upvotes": 3, "downvotes": 1 }`, because that is what the client has to
 redraw and cannot otherwise get; a `204` would cost a second request.
 
 It is **idempotent**: without a vote, nothing is deleted and the current score
@@ -6607,7 +6615,7 @@ not; this asymmetry is deliberate.
 Returns the caller's own vote and the target's score:
 
 ```json
-{ "value": -1, "score": 4 }
+{ "value": -1, "score": 4, "upvotes": 6, "downvotes": 2 }
 ```
 
 `value` is `null` when the caller has not voted: `200` with `null`, not `404`,
@@ -6621,11 +6629,14 @@ on `idx_votes_target` read from the index alone.
 ### Scores on content
 
 Every post and comment response carries `score`, the sum of all vote values,
-`0` for unvoted content: `PostResponse` (`GET /posts`, `GET /posts/:id`,
+and next to it `upvotes` and `downvotes`, the number of votes of each kind
+(`score = upvotes - downvotes`), all `0` for unvoted content: `PostResponse` (`GET /posts`, `GET /posts/:id`,
 `GET /communities/:name/posts`, `GET /users/:username/posts`, pin, create), the
 thread's `CommentResponse`, the flat `CommentReplyResponse` and
-`UserCommentResponse`. Score is public; it belongs on the content, and the
-authenticated `GET …/vote` reads the score and the caller's own `value` of one item.
+`UserCommentResponse`, and the admin content listings and details. The counts
+are public, as the score is: they belong on the content, while who voted stays
+private. The vote routes return the three of them after each change, and the
+authenticated `GET …/vote` reads them and the caller's own `value` of one item.
 
 `PostResponse`, `CommentResponse` and `CommentReplyResponse` also carry `own_vote`:
 the caller's own vote (`1` or `-1`), `null` without one and always `null` for an
@@ -6634,12 +6645,12 @@ per page (`loadOwnVotes` in `src/votes/own-votes.ts`), so that a client need not
 for every item of a listing.
 
 Scores are loaded per page, never per row: after the page is selected, one
-statement aggregates the page's ids
-(`loadVoteScores` in `src/votes/vote-scores.ts`):
+statement counts both kinds of vote for the page's ids, and the score is their
+difference (`loadVoteScores` in `src/votes/vote-scores.ts`):
 
 ```sql
-SELECT target_id, SUM(value) AS score FROM votes
-WHERE target_type = ? AND target_id IN (?, …) GROUP BY target_id
+SELECT target_id, SUM(value = 1) AS upvotes, SUM(value = -1) AS downvotes
+FROM votes WHERE target_type = ? AND target_id IN (?, …) GROUP BY target_id
 ```
 
 This is the per-page join of the scores onto the listing, done as a second
@@ -6653,7 +6664,7 @@ and issues no vote query.
 sort and index by, so migration `034_add_content_ranking` stores `score` (and
 the vote counts and ranks) on `posts` and `comments`, recomputed from `votes`
 in every vote's transaction (see [Sorting and ranking](#sorting-and-ranking)).
-Responses keep reading `score` through the per-page aggregate above: it is the
+Responses keep reading the counts through the per-page aggregate above: it is the
 source the stored column is recomputed from, the two agree after every vote
 commits, and switching the read path would change every listing's statements
 for no difference in the value. `vote-routes.mysql.spec.ts` asserts the

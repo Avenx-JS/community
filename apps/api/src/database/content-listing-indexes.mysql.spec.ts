@@ -52,9 +52,9 @@ const preceding = snapshot
   .replace(LISTING_INDEX, '')
   .replace(/,\r?\n\s*\('018_add_content_listing_indexes'\)/, '');
 
-// The vote score aggregate, exactly as VotesService.vote issues it.
+// The vote count aggregate, exactly as VotesService.vote issues it.
 const SCORE_SQL =
-  'SELECT COALESCE(SUM(value), 0) AS score FROM votes WHERE target_type = ? AND target_id = ?';
+  'SELECT SUM(value = 1) AS upvotes, SUM(value = -1) AS downvotes FROM votes WHERE target_type = ? AND target_id = ?';
 
 // Runs migration 018 through the real runner on a real MySQL server, over a
 // seeded database at version 017, and checks that each listing query is

@@ -31,10 +31,11 @@ describe('VotesService vote routes', () => {
 
   const key = (userId: string, type: string, id: string) =>
     `${userId}:${type}:${id}`;
-  const scoreOf = (type: string, id: string) =>
-    [...votes.entries()]
-      .filter(([entry]) => entry.endsWith(`:${type}:${id}`))
-      .reduce((total, [, vote]) => total + vote.value, 0);
+  const countOf = (type: string, id: string, value: 1 | -1) =>
+    [...votes.entries()].filter(
+      ([entry, vote]) =>
+        entry.endsWith(`:${type}:${id}`) && vote.value === value,
+    ).length;
 
   const answer = (sql: string, values: unknown[]): [unknown, unknown] => {
     if (
@@ -96,10 +97,18 @@ describe('VotesService vote routes', () => {
       const vote = votes.get(key(userId, type, id));
       return [vote ? [{ value: vote.value }] : [], []];
     }
-    if (sql.startsWith('SELECT COALESCE(SUM(value), 0) AS score')) {
+    if (sql.startsWith('SELECT SUM(value = 1) AS upvotes')) {
       const [type, id] = values as string[];
       // MySQL returns SUM as a decimal string.
-      return [[{ score: String(scoreOf(type, id)) }], []];
+      return [
+        [
+          {
+            upvotes: String(countOf(type, id, 1)),
+            downvotes: String(countOf(type, id, -1)),
+          },
+        ],
+        [],
+      ];
     }
     // The block lookup (UserBlockPolicyService): no block here.
     if (sql.includes('FROM user_blocks')) {
@@ -171,10 +180,20 @@ describe('VotesService vote routes', () => {
       votes.set(key('user-2', type, id), { value: 1 });
       await expect(
         service.vote({ target_type: type, target_id: id, value: 1 }, 'user-1'),
-      ).resolves.toMatchObject({ value: 1, score: 2 });
+      ).resolves.toMatchObject({
+        value: 1,
+        score: 2,
+        upvotes: 2,
+        downvotes: 0,
+      });
       await expect(
         service.vote({ target_type: type, target_id: id, value: -1 }, 'user-1'),
-      ).resolves.toMatchObject({ value: -1, score: 0 });
+      ).resolves.toMatchObject({
+        value: -1,
+        score: 0,
+        upvotes: 1,
+        downvotes: 1,
+      });
       expect(assertAccepted).toHaveBeenCalledTimes(2);
       expect(votes.size).toBe(2);
     });
@@ -185,6 +204,8 @@ describe('VotesService vote routes', () => {
 
       await expect(service.withdraw(type, id, 'user-1')).resolves.toEqual({
         score: -1,
+        upvotes: 0,
+        downvotes: 1,
       });
 
       expect(votes.has(key('user-1', type, id))).toBe(false);
@@ -206,6 +227,8 @@ describe('VotesService vote routes', () => {
       votes.set(key('user-2', type, id), { value: 1 });
       await expect(service.withdraw(type, id, 'user-1')).resolves.toEqual({
         score: 1,
+        upvotes: 1,
+        downvotes: 0,
       });
       expect(votes.size).toBe(1);
       expectCommittedAndReleased();
@@ -215,6 +238,8 @@ describe('VotesService vote routes', () => {
       assertAccepted.mockRejectedValue(new ForbiddenException());
       await expect(service.withdraw(type, id, 'user-1')).resolves.toEqual({
         score: 0,
+        upvotes: 0,
+        downvotes: 0,
       });
       expect(assertAccepted).not.toHaveBeenCalled();
     });
@@ -257,11 +282,15 @@ describe('VotesService vote routes', () => {
       await expect(service.state(type, id, 'user-1')).resolves.toEqual({
         value: null,
         score: -1,
+        upvotes: 0,
+        downvotes: 1,
       });
       votes.set(key('user-1', type, id), { value: 1 });
       await expect(service.state(type, id, 'user-1')).resolves.toEqual({
         value: 1,
         score: 0,
+        upvotes: 1,
+        downvotes: 1,
       });
 
       expect(getConnection).not.toHaveBeenCalled();
@@ -338,10 +367,14 @@ describe('VotesService vote routes', () => {
         votes.set(key('user-1', type, id), { value: 1 });
         await expect(service.withdraw(type, id, 'user-1')).resolves.toEqual({
           score: 0,
+          upvotes: 0,
+          downvotes: 0,
         });
         await expect(service.state(type, id, 'user-1')).resolves.toEqual({
           value: null,
           score: 0,
+          upvotes: 0,
+          downvotes: 0,
         });
       });
     },

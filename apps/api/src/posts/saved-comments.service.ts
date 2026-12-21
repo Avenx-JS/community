@@ -8,7 +8,7 @@ import type {
 import { MYSQL_POOL } from '../auth/auth.service';
 import { readableCommunitySql } from '../common/community-visibility';
 import type { UserCommentDto } from '../users/user-activity.service';
-import { loadVoteScores } from '../votes/vote-scores';
+import { loadVoteScores, NO_VOTES } from '../votes/vote-scores';
 import type { ListOwnContentDto, OwnListSort } from './dto/own-content.dto';
 
 export interface SavedCommentDto {
@@ -56,7 +56,7 @@ export async function toFlatCommentDtos(
     edited_at: row.edited_at ? new Date(row.edited_at).toISOString() : null,
     post_title: row.post_title,
     community_name: row.community_name,
-    score: scores.get(row.id) ?? 0,
+    ...(scores.get(row.id) ?? NO_VOTES),
   }));
 }
 

@@ -25,6 +25,11 @@ export interface PostResponse {
   created_at: string;
 
   /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
+
+  /**
    * When the author last changed the post's title or content; null if never edited.
    */
   edited_at: string | null;
@@ -113,4 +118,9 @@ export interface PostResponse {
   spoiler: boolean;
   title: string;
   type: 'text' | 'link' | 'media';
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

@@ -221,6 +221,8 @@ describe('GET /communities/:name/posts (e2e)', () => {
         'locked_at',
         'locked_by',
         'score',
+        'upvotes',
+        'downvotes',
         'own_vote',
         'saved',
         'media',

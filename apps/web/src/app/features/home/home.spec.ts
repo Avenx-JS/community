@@ -29,6 +29,8 @@ function post(id: string, changes: Partial<PostResponse> = {}): PostResponse {
     pinned_at: null,
     pinned_by: null,
     score: 3,
+    upvotes: 4,
+    downvotes: 1,
     own_vote: null,
     saved: false,
     media: null,

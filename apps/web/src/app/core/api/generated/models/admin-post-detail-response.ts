@@ -19,6 +19,10 @@ export interface AdminPostDetailResponse {
   community_state: 'active' | 'suspended' | 'deleted';
   content: string | null;
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
   downvotes: number;
   edited_at: string | null;
   id: string;
@@ -38,5 +42,9 @@ export interface AdminPostDetailResponse {
   score: number;
   title: string;
   type: 'text' | 'link' | 'media';
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
   upvotes: number;
 }

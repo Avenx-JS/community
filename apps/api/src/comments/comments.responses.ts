@@ -88,6 +88,20 @@ export class CommentResponse implements CommentDto {
   score!: number;
 
   @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
+
+  @ApiProperty({
     enum: [-1, 1],
     type: 'integer',
     nullable: true,
@@ -246,6 +260,20 @@ export class CommentReplyResponse implements CommentReplyDto {
     description: 'Sum of all vote values on the comment; 0 without votes.',
   })
   score!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
 
   @ApiProperty({
     enum: [-1, 1],

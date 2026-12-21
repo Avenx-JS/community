@@ -93,6 +93,20 @@ class AdminContentBaseResponse {
   @ApiProperty({ type: 'integer' })
   score!: number;
 
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   locked_at!: string | null;
 
@@ -124,12 +138,6 @@ export class AdminPostDetailResponse
 {
   @ApiProperty({ type: String, nullable: true })
   content!: string | null;
-
-  @ApiProperty({ type: 'integer' })
-  upvotes!: number;
-
-  @ApiProperty({ type: 'integer' })
-  downvotes!: number;
 
   @ApiProperty({
     type: 'integer',
@@ -172,12 +180,6 @@ export class AdminCommentDetailResponse
 {
   @ApiProperty()
   content!: string;
-
-  @ApiProperty({ type: 'integer' })
-  upvotes!: number;
-
-  @ApiProperty({ type: 'integer' })
-  downvotes!: number;
 
   @ApiProperty({
     type: 'integer',

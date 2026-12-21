@@ -13,6 +13,11 @@ export interface CommentResponse {
   created_at: string;
 
   /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
+
+  /**
    * When the author last changed the content; null if never edited.
    */
   edited_at: string | null;
@@ -69,4 +74,9 @@ export interface CommentResponse {
    * Sum of all vote values on the comment; 0 without votes.
    */
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

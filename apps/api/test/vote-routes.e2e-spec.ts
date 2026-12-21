@@ -64,13 +64,13 @@ describe('Vote routes on posts and comments (e2e)', () => {
       post: new Map([['post-1', 'community-1']]),
       comment: new Map([['comment-1', 'community-2']]),
     };
-    const scoreOf = (targetType: string, targetId: string) =>
-      [...votes.values()]
-        .filter(
-          (vote) =>
-            vote.target_type === targetType && vote.target_id === targetId,
-        )
-        .reduce((total, vote) => total + vote.value, 0);
+    const countOf = (targetType: string, targetId: string, value: 1 | -1) =>
+      [...votes.values()].filter(
+        (vote) =>
+          vote.target_type === targetType &&
+          vote.target_id === targetId &&
+          vote.value === value,
+      ).length;
 
     const execute = (sql: string, values: unknown[]) => {
       queryCalls.push({ sql, values });
@@ -141,10 +141,15 @@ describe('Vote routes on posts and comments (e2e)', () => {
         const stored = votes.get(`${userId}:${targetType}:${targetId}`);
         return Promise.resolve([stored ? [{ value: stored.value }] : [], []]);
       }
-      if (sql.startsWith('SELECT COALESCE(SUM(value)')) {
+      if (sql.startsWith('SELECT SUM(value = 1) AS upvotes')) {
         const [targetType, targetId] = values as string[];
         return Promise.resolve([
-          [{ score: scoreOf(targetType, targetId) }],
+          [
+            {
+              upvotes: countOf(targetType, targetId, 1),
+              downvotes: countOf(targetType, targetId, -1),
+            },
+          ],
           [],
         ]);
       }
@@ -319,6 +324,8 @@ describe('Vote routes on posts and comments (e2e)', () => {
           value: 1,
           created_at: '2026-10-22T08:00:00.000Z',
           score: 1,
+          upvotes: 1,
+          downvotes: 0,
         });
         expect(stored()).toHaveLength(1);
 
@@ -333,32 +340,51 @@ describe('Vote routes on posts and comments (e2e)', () => {
           id: (first.body as { id: string }).id,
           value: -1,
           score: -1,
+          upvotes: 0,
+          downvotes: 1,
         });
         expect(stored()).toHaveLength(1);
 
         await user2.put(path, { value: 1 }).expect(200);
-        await user1.get(path).expect(200, { value: -1, score: 0 });
+        await user1
+          .get(path)
+          .expect(200, { value: -1, score: 0, upvotes: 1, downvotes: 1 });
 
         const withdrawn = await user1.delete(path).expect(200);
-        expect(withdrawn.body).toEqual({ score: 1 });
+        expect(withdrawn.body).toEqual({ score: 1, upvotes: 1, downvotes: 0 });
         expect(stored().map((vote) => vote.user_id)).toEqual(['user-2']);
 
         // Idempotent no-op: nothing to remove, the current score back.
-        await user1.delete(path).expect(200, { score: 1 });
+        await user1
+          .delete(path)
+          .expect(200, { score: 1, upvotes: 1, downvotes: 0 });
         expect(stored()).toHaveLength(1);
-        await user1.get(path).expect(200, { value: null, score: 1 });
+        await user1
+          .get(path)
+          .expect(200, { value: null, score: 1, upvotes: 1, downvotes: 0 });
 
         const revote = await user1.put(path, { value: 1 }).expect(200);
-        expect(revote.body).toMatchObject({ value: 1, score: 2 });
+        expect(revote.body).toMatchObject({
+          value: 1,
+          score: 2,
+          upvotes: 2,
+          downvotes: 0,
+        });
       });
 
       it('never reveals another account’s vote', async () => {
         await user2.put(path, { value: -1 }).expect(200);
-        await user1.get(path).expect(200, { value: null, score: -1 });
+        await user1
+          .get(path)
+          .expect(200, { value: null, score: -1, upvotes: 0, downvotes: 1 });
 
         await user1.put(path, { value: 1 }).expect(200);
-        await user1.get(path).expect(200, { value: 1, score: 0 });
-        await user2.get(path).expect(200, { value: -1, score: 0 });
+        await user1
+          .get(path)
+          .expect(200, { value: 1, score: 0, upvotes: 1, downvotes: 1 });
+        await user2
+          .get(path)
+          .expect(200, { value: -1, score: 0, upvotes: 1, downvotes: 1 });
 
         const reads = queryCalls.filter(({ sql }) =>
           sql.startsWith('SELECT value FROM votes'),
@@ -383,9 +409,13 @@ describe('Vote routes on posts and comments (e2e)', () => {
         expect(stored()[0].value).toBe(1);
 
         // Withdrawal removes participation: allowed without accepting.
-        await user1.delete(path).expect(200, { score: 0 });
+        await user1
+          .delete(path)
+          .expect(200, { score: 0, upvotes: 0, downvotes: 0 });
         expect(stored()).toHaveLength(0);
-        await user1.get(path).expect(200, { value: null, score: 0 });
+        await user1
+          .get(path)
+          .expect(200, { value: null, score: 0, upvotes: 0, downvotes: 0 });
       });
 
       it.each([
