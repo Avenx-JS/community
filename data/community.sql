@@ -1134,9 +1134,7 @@ ALTER TABLE comments
   ADD INDEX idx_comments_removal_reason (removal_reason_id),
   ADD CONSTRAINT fk_comments_removal_reason
       FOREIGN KEY (removal_reason_id) REFERENCES community_removal_reasons(id) ON DELETE SET NULL;
-CREATE TABLE fails if the
--- table exists. After a failure, check SHOW CREATE TABLE auth_app_codes for the
--- primary key, both indexes and the foreign key before recording this version.
+-- Single-use codes of the browser sign-in for native apps (051_create_auth_app_codes).
 CREATE TABLE auth_app_codes (
     code_hash CHAR(64) PRIMARY KEY,
     user_id VARCHAR(36) NOT NULL,
