@@ -899,6 +899,8 @@ describe('Comment endpoints (e2e)', () => {
         'locked_at',
         'locked_by',
         'score',
+        'upvotes',
+        'downvotes',
         'own_vote',
       ].sort(),
     );
@@ -1620,6 +1622,8 @@ describe('Comment endpoints (e2e)', () => {
             locked_by: null,
             reply_count: 1,
             score: 0,
+            upvotes: 0,
+            downvotes: 0,
             own_vote: null,
           },
         ],
@@ -1843,7 +1847,7 @@ describe('Comment endpoints (e2e)', () => {
   describe('scores', () => {
     const scoreQueries = () =>
       queryCalls.filter(({ sql }) =>
-        sql.startsWith('SELECT target_id, SUM(value) AS score FROM votes'),
+        sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes'),
       );
 
     beforeEach(() => {
@@ -1877,11 +1881,23 @@ describe('Comment endpoints (e2e)', () => {
         .expect(200);
       const [root1, root2] = (response.body as { comments: CommentNode[] })
         .comments;
-      expect(root1).toMatchObject({ id: 'root-1', score: 2 });
-      expect(root1.replies[0]).toMatchObject({ id: 'reply-1', score: -1 });
+      expect(root1).toMatchObject({
+        id: 'root-1',
+        score: 2,
+        upvotes: 2,
+        downvotes: 0,
+      });
+      expect(root1.replies[0]).toMatchObject({
+        id: 'reply-1',
+        score: -1,
+        upvotes: 0,
+        downvotes: 1,
+      });
       expect(root1.replies[0].replies[0]).toMatchObject({
         id: 'nested-reply',
         score: 0,
+        upvotes: 0,
+        downvotes: 0,
       });
       expect(root2).toMatchObject({ id: 'root-2', score: 0 });
       expect(scoreQueries()).toHaveLength(1);
@@ -1904,6 +1920,8 @@ describe('Comment endpoints (e2e)', () => {
       expect((replies.body as CommentPage).items[0]).toMatchObject({
         id: 'reply-1',
         score: -1,
+        upvotes: 0,
+        downvotes: 1,
       });
       expect(scoreQueries()).toHaveLength(2);
     });
@@ -1974,6 +1992,8 @@ describe('Comment endpoints (e2e)', () => {
         locked_by: null,
         reply_count: 1,
         score: 0,
+        upvotes: 0,
+        downvotes: 0,
         own_vote: null,
       });
 

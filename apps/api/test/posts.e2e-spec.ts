@@ -804,6 +804,8 @@ describe('Post endpoints (e2e)', () => {
           'locked_at',
           'locked_by',
           'score',
+          'upvotes',
+          'downvotes',
           'own_vote',
           'saved',
           'media',
@@ -1421,6 +1423,8 @@ describe('Post endpoints (e2e)', () => {
           locked_by: null,
           pinned_by: userId,
           score: 0,
+          upvotes: 0,
+          downvotes: 0,
           own_vote: null,
           saved: false,
           media: null,
@@ -1638,7 +1642,7 @@ describe('Post endpoints (e2e)', () => {
   describe('scores', () => {
     const scoreQueries = () =>
       queryCalls.filter(({ sql }) =>
-        sql.startsWith('SELECT target_id, SUM(value) AS score FROM votes'),
+        sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes'),
       );
 
     beforeEach(() => {
@@ -1774,6 +1778,8 @@ describe('Post endpoints (e2e)', () => {
         locked_at: null,
         locked_by: null,
         score: 0,
+        upvotes: 0,
+        downvotes: 0,
         own_vote: null,
         saved: false,
         media: null,
@@ -1813,6 +1819,8 @@ describe('Post endpoints (e2e)', () => {
         id: before.id,
         created_at: before.created_at?.toISOString(),
         score: 2,
+        upvotes: 2,
+        downvotes: 0,
       });
       expect(votes).toHaveLength(2);
       // An edit is an UPDATE, never a delete and re-insert.

@@ -513,6 +513,8 @@ describe('Search (e2e)', () => {
           'locked_at',
           'locked_by',
           'score',
+          'upvotes',
+          'downvotes',
           'own_vote',
           'saved',
           'media',
@@ -553,6 +555,8 @@ describe('Search (e2e)', () => {
         post_title: 'Kitten care',
         community_name: 'pets',
         score: 0,
+        upvotes: 0,
+        downvotes: 0,
       });
       for (const item of body.items) {
         expect(item).not.toHaveProperty('replies');

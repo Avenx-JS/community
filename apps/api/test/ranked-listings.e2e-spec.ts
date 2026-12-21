@@ -538,6 +538,8 @@ describe('Ranked listings, the feed and comment permalinks (e2e)', () => {
           locked_by: null,
           reply_count: 0,
           score: 0,
+          upvotes: 0,
+          downvotes: 0,
           own_vote: null,
         },
         ancestors: [

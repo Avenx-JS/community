@@ -390,6 +390,8 @@ describe('Saved posts (e2e)', () => {
           locked_at: null,
           locked_by: null,
           score: 0,
+          upvotes: 0,
+          downvotes: 0,
           own_vote: null,
           saved: true,
           media: null,
