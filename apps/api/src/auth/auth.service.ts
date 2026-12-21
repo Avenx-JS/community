@@ -338,6 +338,26 @@ export class AuthService {
     return this.createSession(user, origin, restriction);
   }
 
+  // A new session for an account that has already proved who it is some
+  // other way: an app sign-in code (AppAuthorizationService). null when the
+  // account was deleted in between. Restricted accounts get the same
+  // restricted session login would give them.
+  async createSessionForUser(
+    userId: string,
+    origin: ClientOrigin = NO_ORIGIN,
+  ): Promise<AuthResponse | null> {
+    const [users] = await this.pool.execute<UserRow[]>(
+      'SELECT id, username, email, password_hash, created_at FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      [userId],
+    );
+    const user = users[0];
+    if (!user) {
+      return null;
+    }
+    const restriction = await this.getActiveRestriction(user.id);
+    return this.createSession(user, origin, restriction);
+  }
+
   async validateAccessToken(token: string): Promise<string | null> {
     const result = await this.validateAccessTokenState(token);
     return result.kind === 'valid' ? result.userId : null;

@@ -174,6 +174,7 @@ describe('AccountDeletionService', () => {
       'DELETE FROM user_blocks WHERE blocker_id = ?',
       'DELETE FROM user_blocks WHERE blocked_id = ?',
       'DELETE FROM password_reset_tokens WHERE user_id = ?',
+      'DELETE FROM auth_app_codes WHERE user_id = ?',
       // Unassigns, never deletes: the reports themselves are kept.
       'UPDATE user_reports SET assigned_to = NULL, assigned_at = NULL WHERE assigned_to = ?',
       // Account settings (migration 037), an export's copy of the data included.
