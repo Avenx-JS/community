@@ -253,8 +253,8 @@ describe('Rule acceptance enforcement', () => {
           ),
         );
       }
-      if (sql.startsWith('SELECT COALESCE(SUM(value)')) {
-        return rows([{ score: 1 }]);
+      if (sql.startsWith('SELECT SUM(value = 1) AS upvotes')) {
+        return rows([{ upvotes: 1, downvotes: 0 }]);
       }
       if (sql.startsWith('SELECT posts.id, posts.author_id')) {
         const [userId, , id] = values;
@@ -304,7 +304,7 @@ describe('Rule acceptance enforcement', () => {
       if (names) {
         return Promise.resolve(names);
       }
-      if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
+      if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
         return rows([]);
       }
       // The block lookup (UserBlockPolicyService): no block here.

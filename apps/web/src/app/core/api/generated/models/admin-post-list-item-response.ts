@@ -13,6 +13,11 @@ export interface AdminPostListItemResponse {
   community_name: string;
   community_state: 'active' | 'suspended' | 'deleted';
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
   edited_at: string | null;
   id: string;
   locked_at: string | null;
@@ -26,4 +31,9 @@ export interface AdminPostListItemResponse {
   score: number;
   title: string;
   type: 'text' | 'link' | 'media';
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

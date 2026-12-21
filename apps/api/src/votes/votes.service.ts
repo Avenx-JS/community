@@ -21,6 +21,7 @@ import {
 } from '../common/community-visibility';
 import { CommunityRuleAcceptanceService } from '../communities/community-rule-acceptance.service';
 import { UserBlockPolicyService } from '../users/user-block-policy.service';
+import { toVoteCounts, type VoteCounts } from './vote-scores';
 import {
   RECOMPUTE_COMMENT_RANKING_SQL,
   RECOMPUTE_POST_RANKING_SQL,
@@ -35,26 +36,23 @@ interface VoteRow extends RowDataPacket {
   created_at: Date | string;
 }
 
-export interface VoteResponseDto {
+export interface VoteResponseDto extends VoteCounts {
   id: string;
   user_id: string;
   target_type: 'post' | 'comment';
   target_id: string;
   value: -1 | 1;
   created_at: string;
-  score: number;
 }
 
-// GET …/vote: the caller's own vote (null when they have none) and the score.
-export interface VoteStateDto {
+// GET …/vote: the caller's own vote (null when they have none) and the
+// target's vote counts.
+export interface VoteStateDto extends VoteCounts {
   value: -1 | 1 | null;
-  score: number;
 }
 
-// DELETE …/vote: the score after the withdrawal.
-export interface VoteScoreDto {
-  score: number;
-}
+// DELETE …/vote: the vote counts after the withdrawal.
+export type VoteScoreDto = VoteCounts;
 
 // The one vote path's input. PUT /posts/:id/vote and PUT /comments/:id/vote
 // build it from the route (target) and CastVoteDto (value).
@@ -77,7 +75,7 @@ export const OWN_VOTE_SQL =
   'SELECT value FROM votes WHERE user_id = ? AND target_type = ? AND target_id = ? LIMIT 1';
 // Served by idx_votes_target (target_type, target_id, value), covering.
 export const SCORE_SQL =
-  'SELECT COALESCE(SUM(value), 0) AS score FROM votes WHERE target_type = ? AND target_id = ?';
+  'SELECT SUM(value = 1) AS upvotes, SUM(value = -1) AS downvotes FROM votes WHERE target_type = ? AND target_id = ?';
 
 @Injectable()
 export class VotesService {
@@ -157,7 +155,7 @@ export class VotesService {
         throw new Error('Saved vote could not be retrieved');
       }
 
-      const score = await this.score(
+      const counts = await this.counts(
         connection,
         input.target_type,
         input.target_id,
@@ -172,7 +170,7 @@ export class VotesService {
         target_id: vote.target_id,
         value: vote.value,
         created_at: new Date(vote.created_at).toISOString(),
-        score,
+        ...counts,
       };
     } catch (error) {
       if (transactionStarted) {
@@ -185,9 +183,9 @@ export class VotesService {
   }
 
   // DELETE /posts/:id/vote, DELETE /comments/:id/vote. Same transaction
-  // shape as vote(): the target is locked first, so the returned score is
+  // shape as vote(): the target is locked first, so the returned counts are
   // consistent with the deletion. Idempotent: without a vote nothing is
-  // deleted and the current score is returned.
+  // deleted and the current counts are returned.
   // Deliberately NOT gated on rule acceptance or on blocks: withdrawing a vote removes
   // participation rather than adding it, and gating it would leave a user who
   // declines new rules with votes they cannot retract.
@@ -209,10 +207,10 @@ export class VotesService {
         [userId, targetType, targetId],
       );
       await this.recomputeRanking(connection, targetType, targetId);
-      const score = await this.score(connection, targetType, targetId);
+      const counts = await this.counts(connection, targetType, targetId);
 
       await connection.commit();
-      return { score };
+      return counts;
     } catch (error) {
       if (transactionStarted) {
         await connection.rollback();
@@ -224,9 +222,9 @@ export class VotesService {
   }
 
   // GET /posts/:id/vote, GET /comments/:id/vote: the caller's own vote, or
-  // null, and the score. A read: no transaction, no lock, no rule gate. The
+  // null, and the vote counts. A read: no transaction, no lock, no rule gate. The
   // own-vote lookup is bound to userId, so it never returns another user's
-  // vote; it is served by unique_user_target, the score by idx_votes_target.
+  // vote; it is served by unique_user_target, the counts by idx_votes_target.
   async state(
     targetType: VoteTarget,
     targetId: string,
@@ -236,10 +234,10 @@ export class VotesService {
     const [own] = await this.pool.execute<
       (RowDataPacket & { value: number })[]
     >(OWN_VOTE_SQL, [userId, targetType, targetId]);
-    const score = await this.score(this.pool, targetType, targetId);
+    const counts = await this.counts(this.pool, targetType, targetId);
     return {
       value: own[0] ? (Number(own[0].value) as -1 | 1) : null,
-      score,
+      ...counts,
     };
   }
 
@@ -261,15 +259,19 @@ export class VotesService {
     );
   }
 
-  private async score(
+  // SUM over no rows is NULL: a target without votes has 0 of each.
+  private async counts(
     executor: Executor,
     targetType: VoteTarget,
     targetId: string,
-  ): Promise<number> {
-    const [scores] = await executor.execute<
-      (RowDataPacket & { score: number | string })[]
+  ): Promise<VoteCounts> {
+    const [rows] = await executor.execute<
+      (RowDataPacket & {
+        upvotes: number | string | null;
+        downvotes: number | string | null;
+      })[]
     >(SCORE_SQL, [targetType, targetId]);
-    return Number(scores[0]?.score ?? 0);
+    return toVoteCounts(rows[0]?.upvotes, rows[0]?.downvotes);
   }
 
   // Locks the target row and returns its community. A comment's community is

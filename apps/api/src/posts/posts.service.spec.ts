@@ -328,6 +328,8 @@ describe('PostsService.create notifications', () => {
       locked_at: null,
       locked_by: null,
       score: 0,
+      upvotes: 0,
+      downvotes: 0,
       own_vote: null,
       saved: false,
       media: null,
@@ -944,7 +946,7 @@ function createPinStore() {
       if (names) {
         return names;
       }
-      if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
+      if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
         return [[], []];
       }
       if (sql.startsWith('SELECT post_id FROM saved_posts')) {
@@ -1532,8 +1534,11 @@ describe('PostsService.update', () => {
         if (names) {
           return Promise.resolve(names);
         }
-        if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
-          return Promise.resolve([[{ target_id: values[1], score: 4 }], []]);
+        if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
+          return Promise.resolve([
+            [{ target_id: values[1], upvotes: 4, downvotes: 0 }],
+            [],
+          ]);
         }
         // The uploaded file of upload-post.
         if (sql.startsWith('SELECT media.id, media.uploader_id')) {
@@ -1617,6 +1622,8 @@ describe('PostsService.update', () => {
       locked_at: null,
       locked_by: null,
       score: 4,
+      upvotes: 4,
+      downvotes: 0,
     });
     expectCommittedAndReleased();
   });
@@ -1893,7 +1900,7 @@ describe('PostsService.lock and unlock', () => {
         if (names) {
           return Promise.resolve(names);
         }
-        if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
+        if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
           return Promise.resolve([[], []]);
         }
         if (sql.startsWith('SELECT post_id FROM saved_posts')) {
@@ -2152,7 +2159,7 @@ describe('PostsService moderative removal', () => {
     if (names) {
       return names;
     }
-    if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
+    if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
       return [[], []];
     }
     if (sql.startsWith('SELECT (')) {

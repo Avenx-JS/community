@@ -4,7 +4,17 @@
 export interface VoteScoreResponse {
 
   /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
+
+  /**
    * Sum of all vote values on the target after the withdrawal.
    */
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 }

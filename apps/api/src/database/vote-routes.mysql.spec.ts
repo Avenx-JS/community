@@ -139,7 +139,12 @@ integration('vote routes and content scores (MySQL)', () => {
       { target_type: 'post', target_id: 'p-unvoted', value: 1 },
       'u-fresh',
     );
-    expect(cast).toMatchObject({ value: 1, score: 1 });
+    expect(cast).toMatchObject({
+      value: 1,
+      score: 1,
+      upvotes: 1,
+      downvotes: 0,
+    });
     const repeated = await votes.vote(
       { target_type: 'post', target_id: 'p-unvoted', value: 1 },
       'u-fresh',
@@ -151,30 +156,71 @@ integration('vote routes and content scores (MySQL)', () => {
       { target_type: 'post', target_id: 'p-unvoted', value: -1 },
       'u-other',
     );
+    // Mixed votes: the score hides them, the counts do not.
     await expect(votes.state('post', 'p-unvoted', 'u-fresh')).resolves.toEqual({
       value: 1,
       score: 0,
+      upvotes: 1,
+      downvotes: 1,
     });
 
+    const afterWithdrawal = { score: -1, upvotes: 0, downvotes: 1 };
     await expect(
       votes.withdraw('post', 'p-unvoted', 'u-fresh'),
-    ).resolves.toEqual({ score: -1 });
+    ).resolves.toEqual(afterWithdrawal);
     expect(await voteRows('u-fresh', 'p-unvoted')).toHaveLength(0);
     await expect(
       votes.withdraw('post', 'p-unvoted', 'u-fresh'),
-    ).resolves.toEqual({ score: -1 });
+    ).resolves.toEqual(afterWithdrawal);
     await expect(votes.state('post', 'p-unvoted', 'u-fresh')).resolves.toEqual({
       value: null,
-      score: -1,
+      ...afterWithdrawal,
     });
     // u-other's vote is never reported as u-fresh's.
     await expect(votes.state('post', 'p-unvoted', 'u-other')).resolves.toEqual({
       value: -1,
-      score: -1,
+      ...afterWithdrawal,
     });
 
     await votes.withdraw('post', 'p-unvoted', 'u-other');
     expect(await storedScore('post', 'p-unvoted')).toBe(0);
+  });
+
+  it('moves a changed vote from upvotes to downvotes, matching the stored counters', async () => {
+    await votes.vote(
+      { target_type: 'post', target_id: 'p-unvoted', value: 1 },
+      'u-fresh',
+    );
+    await votes.vote(
+      { target_type: 'post', target_id: 'p-unvoted', value: 1 },
+      'u-other',
+    );
+    await expect(
+      votes.vote(
+        { target_type: 'post', target_id: 'p-unvoted', value: -1 },
+        'u-fresh',
+      ),
+    ).resolves.toMatchObject({
+      value: -1,
+      score: 0,
+      upvotes: 1,
+      downvotes: 1,
+    });
+    // The listing reads the votes table; the counters of migration 034 agree.
+    const page = await posts.findAll({ limit: 100 });
+    expect(page.items.find((post) => post.id === 'p-unvoted')).toMatchObject({
+      score: 0,
+      upvotes: 1,
+      downvotes: 1,
+    });
+    expect(
+      await rows('SELECT upvotes, downvotes, score FROM posts WHERE id = ?', [
+        'p-unvoted',
+      ]),
+    ).toEqual([{ upvotes: 1, downvotes: 1, score: 0 }]);
+
+    await votes.withdraw('post', 'p-unvoted', 'u-fresh');
+    await votes.withdraw('post', 'p-unvoted', 'u-other');
   });
 
   it('answers 404 for unknown targets on every route', async () => {
@@ -190,16 +236,32 @@ integration('vote routes and content scores (MySQL)', () => {
 
   it('puts the stored score on every post of a page, 0 for an unvoted post', async () => {
     const page = await posts.findAll({ limit: 100 });
-    expect(page.items[0]).toMatchObject({ id: 'p-unvoted', score: 0 });
+    expect(page.items[0]).toMatchObject({
+      id: 'p-unvoted',
+      score: 0,
+      upvotes: 0,
+      downvotes: 0,
+    });
     const expected = await rows(
-      `SELECT target_id, SUM(value) AS score FROM votes
-       WHERE target_type = 'post' GROUP BY target_id`,
+      `SELECT target_id, SUM(value) AS score, SUM(value = 1) AS upvotes,
+              SUM(value = -1) AS downvotes
+       FROM votes WHERE target_type = 'post' GROUP BY target_id`,
     );
     const byId = new Map(
-      expected.map((row) => [String(row.target_id), Number(row.score)]),
+      expected.map((row) => [
+        String(row.target_id),
+        {
+          score: Number(row.score),
+          upvotes: Number(row.upvotes),
+          downvotes: Number(row.downvotes),
+        },
+      ]),
     );
     for (const post of page.items) {
-      expect(post.score).toBe(byId.get(post.id) ?? 0);
+      const { score, upvotes, downvotes } = post;
+      expect({ score, upvotes, downvotes }).toEqual(
+        byId.get(post.id) ?? { score: 0, upvotes: 0, downvotes: 0 },
+      );
     }
   });
 

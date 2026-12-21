@@ -58,7 +58,11 @@ import {
   RISING_WINDOW_HOURS,
 } from '../common/content-ranking';
 import { loadOwnVotes, type OwnVote } from '../votes/own-votes';
-import { loadVoteScores } from '../votes/vote-scores';
+import {
+  loadVoteScores,
+  NO_VOTES,
+  type VoteCounts,
+} from '../votes/vote-scores';
 import {
   loadAuthorUsernames,
   loadCommunityLabels,
@@ -208,6 +212,8 @@ export interface PostDto {
   locked_by: string | null;
   // Sum of all vote values; 0 without votes.
   score: number;
+  upvotes: number;
+  downvotes: number;
   // Caller-dependent: the viewer's own vote; null without one.
   own_vote: OwnVote | null;
   // Caller-dependent: whether the viewer saved the post; false when anonymous.
@@ -1434,7 +1440,7 @@ export async function toPostDtos(
   return posts.map((post) =>
     toPostDto(post, {
       ...names,
-      score: scores.get(post.id),
+      votes: scores.get(post.id),
       ownVote: ownVotes.get(post.id),
       saved: saved ? saved.has(post.id) : knownSaved,
       media: post.media_id ? media.get(post.media_id) : null,
@@ -1471,13 +1477,13 @@ function toPostDto(
   {
     usernames,
     communities,
-    score = 0,
+    votes = NO_VOTES,
     ownVote = null,
     saved = false,
     media = null,
     flair = null,
   }: PostNames & {
-    score?: number;
+    votes?: VoteCounts;
     ownVote?: OwnVote | null;
     saved?: boolean;
     media?: MediaDto | null;
@@ -1504,7 +1510,9 @@ function toPostDto(
     edited_at: post.edited_at ? new Date(post.edited_at).toISOString() : null,
     locked_at: post.locked_at ? new Date(post.locked_at).toISOString() : null,
     locked_by: post.locked_by ?? null,
-    score,
+    score: votes.score,
+    upvotes: votes.upvotes,
+    downvotes: votes.downvotes,
     own_vote: ownVote,
     saved,
     media,

@@ -14,6 +14,10 @@ export interface AdminCommentDetailResponse {
   community_state: 'active' | 'suspended' | 'deleted';
   content: string;
   created_at: string;
+
+  /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
   downvotes: number;
   edited_at: string | null;
   id: string;
@@ -39,5 +43,9 @@ export interface AdminCommentDetailResponse {
    */
   reply_count: number;
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
   upvotes: number;
 }

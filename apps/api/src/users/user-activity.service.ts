@@ -7,7 +7,7 @@ import {
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { MYSQL_POOL } from '../auth/auth.service';
 import { readableCommunitySql } from '../common/community-visibility';
-import { loadVoteScores } from '../votes/vote-scores';
+import { loadVoteScores, NO_VOTES } from '../votes/vote-scores';
 import { UserBlockPolicyService } from './user-block-policy.service';
 import {
   POST_COLUMNS,
@@ -131,6 +131,8 @@ export interface UserCommentDto {
   community_name: string;
   // Sum of all vote values on the comment; 0 without votes.
   score: number;
+  upvotes: number;
+  downvotes: number;
 }
 
 export interface UserCommunityDto {
@@ -227,7 +229,7 @@ export class UserActivityService {
         edited_at: row.edited_at ? new Date(row.edited_at).toISOString() : null,
         post_title: row.post_title,
         community_name: row.community_name,
-        score: scores.get(row.id) ?? 0,
+        ...(scores.get(row.id) ?? NO_VOTES),
       })),
       page,
       limit,

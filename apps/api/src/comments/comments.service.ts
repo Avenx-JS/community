@@ -38,7 +38,7 @@ import type {
 } from './dto/list-comment-replies.dto';
 import { loadAuthorUsernames } from '../common/content-names';
 import { loadOwnVotes, type OwnVote } from '../votes/own-votes';
-import { loadVoteScores } from '../votes/vote-scores';
+import { loadVoteScores, NO_VOTES } from '../votes/vote-scores';
 import {
   canReviewRemovedContent,
   toRemovalState,
@@ -199,6 +199,8 @@ export interface CommentDto {
   locked_by: string | null;
   // Sum of all vote values; 0 without votes.
   score: number;
+  upvotes: number;
+  downvotes: number;
   // Caller-dependent: the viewer's own vote; null without one.
   own_vote: OwnVote | null;
   replies: CommentNodeDto[];
@@ -319,6 +321,8 @@ export interface CommentReplyDto {
   locked_by: string | null;
   reply_count: number;
   score: number;
+  upvotes: number;
+  downvotes: number;
   // Caller-dependent: the viewer's own vote; null without one.
   own_vote: OwnVote | null;
 }
@@ -428,7 +432,7 @@ export class CommentsService {
         edited_at: toIsoOrNull(row.edited_at),
         locked_at: toIsoOrNull(row.locked_at),
         locked_by: row.locked_by ?? null,
-        score: scores.get(row.id) ?? 0,
+        ...(scores.get(row.id) ?? NO_VOTES),
         own_vote: ownVotes.get(row.id) ?? null,
         replies: [],
         ...(row.removed_at ? toRemovalState(row) : {}),
@@ -660,7 +664,7 @@ export class CommentsService {
       locked_at: toIsoOrNull(row.locked_at),
       locked_by: row.locked_by ?? null,
       reply_count: replyCounts.get(row.id) ?? 0,
-      score: scores.get(row.id) ?? 0,
+      ...(scores.get(row.id) ?? NO_VOTES),
       own_vote: ownVotes.get(row.id) ?? null,
     }));
   }
@@ -962,7 +966,7 @@ export class CommentsService {
         locked_at: toIsoOrNull(comment.locked_at),
         locked_by: comment.locked_by ?? null,
         // A new comment has no votes yet.
-        score: 0,
+        ...NO_VOTES,
         own_vote: null,
         replies: [],
       };

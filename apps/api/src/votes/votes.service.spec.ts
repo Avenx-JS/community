@@ -60,15 +60,17 @@ describe('VotesService', () => {
           const vote = votes.get(`${userId}:${targetType}:${targetId}`);
           return [vote ? [vote] : [], []];
         }
-        if (sql.startsWith('SELECT COALESCE(SUM(value)')) {
+        if (sql.startsWith('SELECT SUM(value = 1) AS upvotes')) {
           const [targetType, targetId] = values as ['post' | 'comment', string];
-          const score = [...votes.values()]
+          const cast = [...votes.values()]
             .filter(
               (vote) =>
                 vote.target_type === targetType && vote.target_id === targetId,
             )
-            .reduce((total, vote) => total + Number(vote.value), 0);
-          return [[{ score }], []];
+            .map((vote) => Number(vote.value));
+          const upvotes = cast.filter((value) => value === 1).length;
+          const downvotes = cast.filter((value) => value === -1).length;
+          return [[{ upvotes, downvotes }], []];
         }
         // The block lookup (UserBlockPolicyService): no block here.
         if (sql.includes('FROM user_blocks')) {

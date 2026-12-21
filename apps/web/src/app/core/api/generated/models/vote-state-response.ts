@@ -4,9 +4,19 @@
 export interface VoteStateResponse {
 
   /**
+   * Number of downvotes; score = upvotes - downvotes.
+   */
+  downvotes: number;
+
+  /**
    * Sum of all vote values on the target.
    */
   score: number;
+
+  /**
+   * Number of upvotes; score = upvotes - downvotes.
+   */
+  upvotes: number;
 
   /**
    * The caller's own vote; null when they have not voted.

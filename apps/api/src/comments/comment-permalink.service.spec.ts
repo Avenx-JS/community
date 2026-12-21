@@ -96,8 +96,11 @@ function harness(
     if (names) {
       return Promise.resolve(names);
     }
-    if (sql.startsWith('SELECT target_id, SUM(value)')) {
-      return Promise.resolve([[{ target_id: rows[0]?.id, score: '4' }], []]);
+    if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
+      return Promise.resolve([
+        [{ target_id: rows[0]?.id, upvotes: '4', downvotes: '0' }],
+        [],
+      ]);
     }
     if (sql.includes('COUNT(*) AS total')) {
       return Promise.resolve([[{ total: 0 }], []]);
@@ -140,6 +143,8 @@ describe('GET /comments/:id', () => {
         locked_by: null,
         reply_count: 1,
         score: 4,
+        upvotes: 4,
+        downvotes: 0,
         own_vote: null,
       },
       ancestors: [],

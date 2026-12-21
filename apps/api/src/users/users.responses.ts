@@ -128,6 +128,20 @@ export class UserCommentResponse implements UserCommentDto {
     description: 'Sum of all vote values on the comment; 0 without votes.',
   })
   score!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
 }
 
 export class UserCommentListResponse implements Page<UserCommentDto> {

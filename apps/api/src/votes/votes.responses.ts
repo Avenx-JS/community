@@ -19,6 +19,20 @@ export class VoteStateResponse implements VoteStateDto {
     description: 'Sum of all vote values on the target.',
   })
   score!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
 }
 
 export class VoteScoreResponse implements VoteScoreDto {
@@ -27,6 +41,20 @@ export class VoteScoreResponse implements VoteScoreDto {
     description: 'Sum of all vote values on the target after the withdrawal.',
   })
   score!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
 }
 
 export class VoteResponse implements VoteResponseDto {
@@ -53,4 +81,18 @@ export class VoteResponse implements VoteResponseDto {
     description: 'Sum of all vote values on the target after this vote.',
   })
   score!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of upvotes; score = upvotes - downvotes.',
+  })
+  upvotes!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of downvotes; score = upvotes - downvotes.',
+  })
+  downvotes!: number;
 }

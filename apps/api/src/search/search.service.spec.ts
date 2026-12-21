@@ -291,6 +291,8 @@ describe('SearchService', () => {
         post_title: 'Pets',
         community_name: 'animals',
         score: 0,
+        upvotes: 0,
+        downvotes: 0,
       },
     ]);
     expect(items[0]).not.toHaveProperty('replies');

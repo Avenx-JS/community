@@ -319,6 +319,8 @@ describe('CommentsService.create notifications', () => {
       locked_at: null,
       locked_by: null,
       score: 0,
+      upvotes: 0,
+      downvotes: 0,
       own_vote: null,
       replies: [],
     });
@@ -941,6 +943,8 @@ describe('CommentsService paginated listings', () => {
           locked_by: null,
           reply_count: 3,
           score: 0,
+          upvotes: 0,
+          downvotes: 0,
           own_vote: null,
         },
         expect.objectContaining({ id: 'leaf', reply_count: 0 }),
@@ -1156,8 +1160,11 @@ describe('CommentsService.update', () => {
         if (names) {
           return Promise.resolve(names);
         }
-        if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
-          return Promise.resolve([[{ target_id: values[1], score: 3 }], []]);
+        if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
+          return Promise.resolve([
+            [{ target_id: values[1], upvotes: 3, downvotes: 0 }],
+            [],
+          ]);
         }
         // The block lookup (UserBlockPolicyService): no block here.
         if (sql.includes('FROM user_blocks')) {
@@ -1239,6 +1246,8 @@ describe('CommentsService.update', () => {
       locked_by: null,
       reply_count: 2,
       score: 3,
+      upvotes: 3,
+      downvotes: 0,
       own_vote: null,
     });
     expect(result).not.toHaveProperty('replies');
@@ -1586,7 +1595,7 @@ describe('CommentsService removed content', () => {
       if (names) {
         return Promise.resolve(names);
       }
-      if (sql.startsWith('SELECT target_id, SUM(value) AS score')) {
+      if (sql.startsWith('SELECT target_id, SUM(value = 1) AS upvotes')) {
         return Promise.resolve([[], []]);
       }
       if (sql === REMOVED_CONTENT_REVIEWER_SQL) {

@@ -72,8 +72,8 @@ function harness(options: { failRecompute?: boolean } = {}) {
           [],
         ]);
       }
-      if (sql.includes('SUM(value)')) {
-        return Promise.resolve([[{ score: '1' }], []]);
+      if (sql.includes('SUM(value = 1)')) {
+        return Promise.resolve([[{ upvotes: '1', downvotes: '0' }], []]);
       }
       if (sql.includes('FROM user_blocks')) {
         return Promise.resolve([[{ blocked: 0 }], []]);
