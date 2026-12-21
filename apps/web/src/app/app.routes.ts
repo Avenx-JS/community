@@ -26,6 +26,12 @@ export const routes: Routes = [
       import('./features/moderation/moderation.routes').then((m) => m.moderationRoutes),
   },
   {
+    // Signing a native app in (the Avenx VS Code extension).
+    path: 'authorize',
+    loadChildren: () =>
+      import('./features/authorize/authorize.routes').then((m) => m.authorizeRoutes),
+  },
+  {
     path: 'admin',
     loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
   },

@@ -45,8 +45,10 @@ export type { AdminUserListItemResponse } from './models/admin-user-list-item-re
 export type { AdminUserListResponse } from './models/admin-user-list-response';
 export type { AdminUserRestrictionSummaryResponse } from './models/admin-user-restriction-summary-response';
 export type { AdminUserRolesResponse } from './models/admin-user-roles-response';
+export type { AppAuthorizationResponse } from './models/app-authorization-response';
 export type { AppealListResponse } from './models/appeal-list-response';
 export type { AppealResponse } from './models/appeal-response';
+export type { AppTokenDto } from './models/app-token-dto';
 export type { AssignedFlairResponse } from './models/assigned-flair-response';
 export type { AssignFlairDto } from './models/assign-flair-dto';
 export type { AssignReportDto } from './models/assign-report-dto';
@@ -106,6 +108,7 @@ export type { ContentAnalyticsResponse } from './models/content-analytics-respon
 export type { ContentAnalyticsSeriesResponse } from './models/content-analytics-series-response';
 export type { ContentAnalyticsTotalsResponse } from './models/content-analytics-totals-response';
 export type { CookieAuthTokensResponse } from './models/cookie-auth-tokens-response';
+export type { CreateAppAuthorizationDto } from './models/create-app-authorization-dto';
 export type { CreateAppealDto } from './models/create-appeal-dto';
 export type { CreateCommentDto } from './models/create-comment-dto';
 export type { CreateCommunityBanDto } from './models/create-community-ban-dto';

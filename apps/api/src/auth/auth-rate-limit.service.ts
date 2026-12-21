@@ -62,6 +62,8 @@ interface AuthRateLimitConfig {
   emailChangeAccount: RateLimitOptions;
   dataExportIp: RateLimitOptions;
   dataExportAccount: RateLimitOptions;
+  appAuthorizeAccount: RateLimitOptions;
+  appTokenIp: RateLimitOptions;
 }
 
 // The routes that take a file: each decodes and re-encodes an image or
@@ -142,6 +144,10 @@ function readConfig(): AuthRateLimitConfig {
     // An export reads everything an account ever wrote.
     dataExportIp: readOptions('API_DATA_EXPORT_IP', 10, 86400),
     dataExportAccount: readOptions('API_DATA_EXPORT_ACCOUNT', 3, 86400),
+    // POST /auth/app-authorizations: each one is a code that becomes a session.
+    appAuthorizeAccount: readOptions('AUTH_APP_AUTHORIZE_ACCOUNT', 10, 3600),
+    // POST /auth/app-token: public, the code and verifier are 256 bits each.
+    appTokenIp: readOptions('AUTH_APP_TOKEN_IP', 30, 3600),
   };
 }
 
@@ -291,6 +297,22 @@ export class AuthRateLimitService {
     return this.enforceSignals([
       this.signal('refresh:ip', ip, this.config.refreshIp),
       this.signal('refresh:token', refreshToken, this.config.refreshToken),
+    ]);
+  }
+
+  async enforceAppAuthorize(userId: string): Promise<number | null> {
+    return this.enforceSignals([
+      this.signal(
+        'app:authorize:account',
+        userId,
+        this.config.appAuthorizeAccount,
+      ),
+    ]);
+  }
+
+  async enforceAppToken(ip: string): Promise<number | null> {
+    return this.enforceSignals([
+      this.signal('app:token:ip', ip, this.config.appTokenIp),
     ]);
   }
 

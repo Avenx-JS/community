@@ -1959,6 +1959,35 @@ For local development over HTTP the defaults work in Chrome and Firefox, which
 treat `http://localhost` as secure. Set `AUTH_COOKIE_SECURE=false` for Safari, or
 to open the client through a LAN address.
 
+### Signing a native app in through the browser
+
+A native app (today only the Avenx VS Code extension, client id
+`avenx-vscode`) never sees the password. It follows OAuth 2.0 for native apps
+(RFC 8252) with PKCE (RFC 7636), reduced to one first-party client:
+
+1. The app creates a random `code_verifier` and opens the web app at
+   `/authorize/vscode?client_id=avenx-vscode&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`,
+   where `code_challenge` is `base64url(SHA-256(code_verifier))`.
+2. A guest signs in first and comes back; the signed-in user approves. The page
+   calls `POST /auth/app-authorizations` with the web session's bearer token and
+   `{ client_id, redirect_uri, code_challenge, code_challenge_method: "S256" }`,
+   gets `{ code, redirect_uri, expires_in }` and sends the browser to
+   `redirect_uri?code=…&state=…`.
+3. The app checks `state` and calls `POST /auth/app-token` with
+   `{ client_id, redirect_uri, code, code_verifier }`. It receives the same
+   response as `POST /auth/login`: a session of its own, refreshed with
+   `POST /auth/refresh` and listed under `GET /auth/sessions`.
+
+Only registered redirect URIs are accepted, matched exactly
+(`src/auth/app-clients.ts`): `vscode://avenx-js.avenx/auth` and the same path on
+the schemes of editors built on VS Code. A code is stored only as a hash
+(`auth_app_codes`, migration 051), lives 5 minutes and works once: any failed
+exchange, a wrong verifier included, uses it up, and every failure returns the
+same `400`. `POST /auth/app-authorizations` is limited per account
+(`AUTH_APP_AUTHORIZE_ACCOUNT_*`, 10 an hour), `POST /auth/app-token` per IP
+(`AUTH_APP_TOKEN_IP_*`, 30 an hour). The page is
+`apps/web/src/app/features/authorize`.
+
 ### Changing your password
 
 `POST /auth/password/change` with a bearer token and

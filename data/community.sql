@@ -1134,6 +1134,20 @@ ALTER TABLE comments
   ADD INDEX idx_comments_removal_reason (removal_reason_id),
   ADD CONSTRAINT fk_comments_removal_reason
       FOREIGN KEY (removal_reason_id) REFERENCES community_removal_reasons(id) ON DELETE SET NULL;
+-- Single-use codes of the browser sign-in for native apps (051_create_auth_app_codes).
+CREATE TABLE auth_app_codes (
+    code_hash CHAR(64) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,
+    client_id VARCHAR(64) NOT NULL,
+    redirect_uri VARCHAR(255) NOT NULL,
+    code_challenge CHAR(43) NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_auth_app_codes_user_id (user_id),
+    INDEX idx_auth_app_codes_expires_at (expires_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 
 CREATE TABLE schema_migrations (
     version VARCHAR(64) PRIMARY KEY,
@@ -1191,4 +1205,5 @@ INSERT INTO schema_migrations (version) VALUES
     ('047_create_user_follows'),
     ('048_create_appeals'),
     ('049_create_community_user_notes'),
-    ('050_create_community_removal_reasons');
+    ('050_create_community_removal_reasons'),
+    ('051_create_auth_app_codes');

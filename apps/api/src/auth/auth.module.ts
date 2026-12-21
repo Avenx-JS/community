@@ -1,5 +1,7 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { AuthService } from './auth.service';
+import { AppAuthorizationController } from './app-authorization.controller';
+import { AppAuthorizationService } from './app-authorization.service';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthRateLimitService } from './auth-rate-limit.service';
@@ -17,6 +19,7 @@ import { NameAvailabilityService } from '../common/name-availability.service';
   imports: [DatabaseModule, EmailModule, forwardRef(() => UsersModule)],
   providers: [
     AuthService,
+    AppAuthorizationService,
     AuthGuard,
     AdminGuard,
     AuthRateLimitService,
@@ -25,7 +28,11 @@ import { NameAvailabilityService } from '../common/name-availability.service';
     RefreshTokenCookie,
     SessionEvents,
   ],
-  controllers: [AuthController, AccountEmailController],
+  controllers: [
+    AuthController,
+    AccountEmailController,
+    AppAuthorizationController,
+  ],
   exports: [
     AuthGuard,
     AdminGuard,
