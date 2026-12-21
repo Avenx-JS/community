@@ -67,13 +67,17 @@ describe('PostPage', () => {
   it('shows the post with its community, author, votes and comments', async () => {
     const { page, answer, text, heading, comments, settle } = await open();
     expect(page.querySelector('[role=status]')?.textContent).toContain('Loading the post');
-    await answer(post('p-1', { score: 7 }));
+    await answer(post('p-1', { score: 5, upvotes: 7, downvotes: 2 }));
     expect(heading()).toBe('Title of p-1');
     expect(TestBed.inject(Title).getTitle()).toBe('Title of p-1 | Avenx.js Community');
     expect(text()).toContain('gardening');
     expect(text()).toContain('kim');
     expect(text()).toContain('Text of p-1');
-    expect(page.querySelector('.score')?.textContent.trim()).toBe('7 points');
+    const counts = page.querySelectorAll('.count .visually-hidden');
+    expect([...counts].map((count) => count.textContent.trim())).toEqual([
+      '7 upvotes',
+      '2 downvotes',
+    ]);
 
     comments().flush({ comments: [] });
     await settle();

@@ -205,11 +205,12 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
 | `<app-loading-state>` with `<app-skeleton>` inside | Content that is loading |
 | `<app-empty-state>`, `<app-error-state>` | An empty list; a failure |
 | `<app-badge>` | A short label; `tone` is `neutral`, `danger` or `warning` |
+| `<app-icon>` | A Material Symbols icon (Apache 2.0) in the text colour, always decorative; `filled` for a chosen state. Add a name by copying its paths from `@material-symbols/svg-400`, not by installing an icon font |
 | `<app-byline>` | Author and time of a post or comment; "deleted user" without an author |
 | `<app-post-labels>` | The badges of a post (removed, NSFW, spoiler, pinned, locked, flair); `isCovered()` says whether its content stays hidden until asked for |
 | `<app-choice-links>` | Links that set one query parameter, the current one marked |
 | `<app-pager>` | Previous and next page, on the `page` query parameter |
-| `<app-vote-buttons>` (`core/votes`) | Up- and downvotes on a post or comment: shown at once, taken back if the API refuses |
+| `<app-vote-buttons>` (`core/votes`) | Thumbs up and down on a post or comment, each with its own count (`1.2K`, the exact number for screen readers): shown at once, taken back if the API refuses |
 
 `inject(Toasts).show('Post saved.')` (`core/toasts`) confirms something briefly. Errors
 belong next to the action instead, where they stay.
