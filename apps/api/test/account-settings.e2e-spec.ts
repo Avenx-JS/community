@@ -15,9 +15,18 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { AuthRateLimitService } from '../src/auth/auth-rate-limit.service';
 import {
+  CHANGE_PASSWORD_SQL,
+  CONSUME_RESET_TOKEN_SQL,
   hashOpaqueToken,
+  INSERT_RESET_TOKEN_SQL,
+  INVALIDATE_RESET_TOKENS_SQL,
   LIST_SESSIONS_SQL,
+  LOCK_PASSWORD_SQL,
+  LOCK_RESET_TOKEN_SQL,
   MYSQL_POOL,
+  RESET_ACCOUNT_BY_EMAIL_SQL,
+  RESET_PASSWORD_SQL,
+  RESET_TOKEN_OWNER_SQL,
 } from '../src/auth/auth.service';
 import {
   APPLY_EMAIL_CHANGE_SQL,
@@ -91,6 +100,12 @@ describe('Account settings (e2e)', () => {
     token_hash: string;
     expires_at: number;
   }>;
+  let resetTokens: Array<{
+    token_hash: string;
+    user_id: string;
+    used_at: Date | null;
+    expires_at: number;
+  }>;
   let preferences: Map<string, unknown[]>;
   let exports: Array<{
     id: string;
@@ -157,6 +172,7 @@ describe('Account settings (e2e)', () => {
     }));
     tokens = [];
     changes = [];
+    resetTokens = [];
     preferences = new Map();
     exports = [];
     inbox = [];
@@ -325,8 +341,97 @@ describe('Account settings (e2e)', () => {
         case FAIL_STALE_EXPORTS_SQL:
           return [{ affectedRows: 0 }, []];
       }
-      if (sql.startsWith('UPDATE password_reset_tokens SET used_at'))
-        return [{ affectedRows: 0 }, []];
+      if (sql === INVALIDATE_RESET_TOKENS_SQL) {
+        for (const rt of resetTokens) {
+          if (rt.user_id === v[0] && rt.used_at === null) {
+            rt.used_at = new Date();
+          }
+        }
+        return [{ affectedRows: 1 }, []];
+      }
+      if (
+        sql ===
+        'SELECT token_hash FROM auth_refresh_tokens WHERE user_id = ? FOR UPDATE'
+      )
+        return [[], []];
+      if (sql === 'DELETE FROM auth_sessions WHERE user_id = ?') {
+        const before = sessions.length;
+        sessions = sessions.filter((s) => s.user_id !== v[0]);
+        return [{ affectedRows: before - sessions.length }, []];
+      }
+      if (
+        sql ===
+        'UPDATE auth_refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL'
+      ) {
+        let affectedRows = 0;
+        for (const r of refresh) {
+          if (r.user_id === v[0] && !r.revoked_at) {
+            r.revoked_at = new Date();
+            affectedRows += 1;
+          }
+        }
+        return [{ affectedRows }, []];
+      }
+      switch (sql) {
+        case LOCK_PASSWORD_SQL:
+          return [
+            users
+              .filter((u) => u.id === v[0])
+              .map(({ id, password_hash }) => ({ id, password_hash })),
+            [],
+          ];
+        case CHANGE_PASSWORD_SQL: {
+          const u = users.find(
+            (x) => x.id === v[1] && x.password_hash === v[2],
+          );
+          if (u) u.password_hash = v[0];
+          return [{ affectedRows: u ? 1 : 0 }, []];
+        }
+        case RESET_ACCOUNT_BY_EMAIL_SQL:
+          return [
+            users
+              .filter((u) => u.email.toLowerCase() === v[0])
+              .map(({ id, email }) => ({ id, email })),
+            [],
+          ];
+        case INSERT_RESET_TOKEN_SQL:
+          resetTokens.push({
+            token_hash: v[0],
+            user_id: v[1],
+            used_at: null,
+            expires_at: now() + Number(v[2]) * 1000,
+          });
+          return [{ affectedRows: 1 }, []];
+        case RESET_TOKEN_OWNER_SQL:
+          return [
+            resetTokens
+              .filter((rt) => rt.token_hash === v[0])
+              .map(({ user_id }) => ({ user_id })),
+            [],
+          ];
+        case LOCK_RESET_TOKEN_SQL:
+          return [
+            resetTokens
+              .filter((rt) => rt.token_hash === v[0])
+              .map((rt) => ({
+                ...rt,
+                expired: rt.expires_at <= now() ? 1 : 0,
+              })),
+            [],
+          ];
+        case RESET_PASSWORD_SQL: {
+          const u = users.find((x) => x.id === v[1]);
+          if (u) u.password_hash = v[0];
+          return [{ affectedRows: u ? 1 : 0 }, []];
+        }
+        case CONSUME_RESET_TOKEN_SQL: {
+          const rt = resetTokens.find(
+            (x) => x.token_hash === v[0] && x.used_at === null,
+          );
+          if (rt) rt.used_at = new Date();
+          return [{ affectedRows: rt ? 1 : 0 }, []];
+        }
+      }
       // Exports.
       if (
         sql.startsWith(
@@ -438,6 +543,9 @@ describe('Account settings (e2e)', () => {
         enforceEmailVerify: () => Promise.resolve(null),
         enforceEmailChange: () => Promise.resolve(null),
         enforceDataExport: () => Promise.resolve(null),
+        enforcePasswordChange: () => Promise.resolve(null),
+        enforcePasswordForgot: () => Promise.resolve(null),
+        enforcePasswordReset: () => Promise.resolve(null),
       })
       .compile();
     app = moduleFixture.createNestApplication();
@@ -587,6 +695,81 @@ describe('Account settings (e2e)', () => {
       ],
     ])('refuses %o with 400', async (body) => {
       await as('token-b').patch('/users/me/email', body).expect(400);
+    });
+
+    it('invalidates a pending email change when the password is changed', async () => {
+      await as('token-b')
+        .patch('/users/me/email', {
+          new_email: 'attacker@example.com',
+          current_password: PASSWORD,
+        })
+        .expect(202);
+      await flush();
+      const code = codeIn(inbox.find((m) => m.to === 'attacker@example.com'))!;
+
+      await as('token-b')
+        .post('/auth/password/change', {
+          current_password: PASSWORD,
+          new_password: 'new-correct-horse-battery',
+        })
+        .expect(204);
+
+      await as(null).post('/auth/email/verify', { token: code }).expect(400);
+      expect(users[1].email).toBe('bob@example.com');
+      expect(changes).toHaveLength(0);
+    });
+
+    it('invalidates a pending email change when the password is reset', async () => {
+      await as('token-b')
+        .patch('/users/me/email', {
+          new_email: 'attacker@example.com',
+          current_password: PASSWORD,
+        })
+        .expect(202);
+      await flush();
+      const emailCode = codeIn(
+        inbox.find((m) => m.to === 'attacker@example.com'),
+      )!;
+
+      await as(null)
+        .post('/auth/password/forgot', { email: 'bob@example.com' })
+        .expect(200);
+      await flush();
+      const resetCode = codeIn(
+        inbox
+          .filter((m) => m.to === 'bob@example.com')
+          .find((m) => m.subject === 'Reset your password'),
+      )!;
+
+      await as(null)
+        .post('/auth/password/reset', {
+          token: resetCode,
+          new_password: 'reset-correct-horse-battery',
+        })
+        .expect(204);
+
+      await as(null)
+        .post('/auth/email/verify', { token: emailCode })
+        .expect(400);
+      expect(users[1].email).toBe('bob@example.com');
+      expect(changes).toHaveLength(0);
+    });
+
+    it('invalidates a pending email change on logout-all', async () => {
+      await as('token-b')
+        .patch('/users/me/email', {
+          new_email: 'attacker@example.com',
+          current_password: PASSWORD,
+        })
+        .expect(202);
+      await flush();
+      const code = codeIn(inbox.find((m) => m.to === 'attacker@example.com'))!;
+
+      await as('token-b').post('/auth/logout-all').expect(204);
+
+      await as(null).post('/auth/email/verify', { token: code }).expect(400);
+      expect(users[1].email).toBe('bob@example.com');
+      expect(changes).toHaveLength(0);
     });
   });
 

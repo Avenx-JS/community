@@ -2019,9 +2019,10 @@ to replace a compromised password. The restriction itself is unaffected.
 
 The change runs in one transaction. It reads the user row with
 `SELECT … FOR UPDATE`, verifies `current_password` with the same check as
-login, and writes a new Argon2id hash with
-`UPDATE … WHERE id = ? AND password_hash = ?`, binding the hash that was
-verified. Concurrent changes therefore serialise: exactly one succeeds, and
+login, writes a new Argon2id hash with
+`UPDATE … WHERE id = ? AND password_hash = ?` (binding the hash that was
+verified), and deletes any pending `email_changes` row for the account.
+Concurrent changes therefore serialise: exactly one succeeds, and
 the other gets `401` (it verified against the new hash) or `409` (the
 compare-and-set matched no row). The account never ends up with a password
 nobody chose. An account still on a legacy `scrypt` hash can change its
@@ -2592,8 +2593,12 @@ code. Valid for `EMAIL_CHANGE_TTL_SECONDS` (default 24 h).
 - **Applying the change** sets `email` and `email_verified_at` together, and
   voids every code mailed to the old address: verification codes and password
   reset codes in its inbox.
-- Sessions are kept; ending them is `DELETE /auth/sessions/:id` or
-  `POST /auth/logout-all`, which the notice recommends.
+- **Invalidating a pending change.** Changing or resetting the password, or
+  calling `POST /auth/logout-all`, deletes any pending `email_changes` row in
+  the same transaction, so an earlier code can no longer change the address.
+- **Sessions are kept** when a change is requested or applied; ending them is
+  `DELETE /auth/sessions/:id` or `POST /auth/logout-all`, which the notice
+  recommends.
 
 ### Sessions
 

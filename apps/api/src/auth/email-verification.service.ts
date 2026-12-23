@@ -23,6 +23,7 @@ import { EmailDeliveryError } from '../email/smtp-email.transport';
 import { EmailQueueService } from '../queues/email-queue.service';
 import {
   AuthService,
+  DELETE_EMAIL_CHANGE_SQL,
   hashOpaqueToken,
   INVALIDATE_RESET_TOKENS_SQL,
   MYSQL_POOL,
@@ -58,8 +59,7 @@ export const LOCK_EMAIL_CHANGE_SQL =
   'SELECT user_id, new_email, expires_at <= UTC_TIMESTAMP() AS expired FROM email_changes WHERE token_hash = ? FOR UPDATE';
 export const APPLY_EMAIL_CHANGE_SQL =
   'UPDATE users SET email = ?, email_verified_at = UTC_TIMESTAMP() WHERE id = ?';
-export const DELETE_EMAIL_CHANGE_SQL =
-  'DELETE FROM email_changes WHERE user_id = ?';
+export { DELETE_EMAIL_CHANGE_SQL };
 
 // One message for unknown, used, expired and superseded codes alike.
 export const INVALID_EMAIL_TOKEN_MESSAGE = 'Invalid or expired code';
