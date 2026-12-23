@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
-import { MYSQL_POOL } from '../src/auth/auth.service';
+import { DELETE_EMAIL_CHANGE_SQL, MYSQL_POOL } from '../src/auth/auth.service';
 import {
   existingAppealSql,
   insertAppealSql,
@@ -235,6 +235,9 @@ describe('Admin restrictions API (e2e)', () => {
         return result({ affectedRows: 1 });
       }
       if (sql.startsWith('UPDATE auth_refresh_tokens SET revoked_at')) {
+        return result({ affectedRows: 0 });
+      }
+      if (sql === DELETE_EMAIL_CHANGE_SQL) {
         return result({ affectedRows: 0 });
       }
       // A protected member route used to prove normal access.

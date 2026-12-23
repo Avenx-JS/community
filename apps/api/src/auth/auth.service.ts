@@ -109,6 +109,8 @@ export const RESET_PASSWORD_SQL =
   'UPDATE users SET password_hash = ? WHERE id = ?';
 export const CONSUME_RESET_TOKEN_SQL =
   'UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ? AND used_at IS NULL';
+export const DELETE_EMAIL_CHANGE_SQL =
+  'DELETE FROM email_changes WHERE user_id = ?';
 
 // One message for unknown, used and expired alike: telling them apart would
 // tell an attacker which guesses are close.
@@ -594,6 +596,9 @@ export class AuthService {
       await connection.beginTransaction();
       transactionStarted = true;
       await this.revokeAllSessions(userId, connection);
+      await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
+        userId,
+      ]);
       await connection.commit();
       transactionStarted = false;
       this.announceSessionsChanged(userId);
@@ -666,6 +671,11 @@ export class AuthService {
       if (result.affectedRows !== 1) {
         throw new ConflictException('The password was changed concurrently');
       }
+      // Void any pending email change atomically with the password change so a
+      // stolen session cannot finish taking over the account afterwards.
+      await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
+        userId,
+      ]);
 
       await connection.commit();
       transactionStarted = false;
@@ -849,6 +859,11 @@ export class AuthService {
         throw invalid();
       }
       await connection.execute<ResultSetHeader>(INVALIDATE_RESET_TOKENS_SQL, [
+        userId,
+      ]);
+      // Void any pending email change atomically with the password reset so a
+      // previously issued code cannot take over the account afterwards.
+      await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
         userId,
       ]);
 
