@@ -23,7 +23,10 @@ import type {
 } from './report.constants';
 import { REPORT_TARGET_JOINS_SQL } from './report-target.sql';
 import type { CommunityReportStatus } from './community-report-review';
-import { visibleCommunityColumnsSql } from '../common/community-visibility';
+import {
+  readableCommunitySql,
+  visibleCommunityColumnsSql,
+} from '../common/community-visibility';
 import {
   canModerateCommunitySql,
   isSqlTrue,
@@ -117,15 +120,16 @@ export interface OwnReportList {
   total: number;
 }
 
-// Only what the public can still read: an anonymised account, removed content
-// and a deleted community label as null, so this route never shows a removed
-// post's title or comment text that GET /posts/:id hides from everyone but
-// reviewers. Removal and deletion are publicly observable anyway, so the null
-// tells the reporter nothing about the moderation outcome.
+// Only what the reporter can still read: an anonymised account, removed
+// content, a deleted/suspended community, or content in a private community
+// the reporter is not a member of all label as null, so this route never
+// exposes a post title or comment excerpt that GET /posts/:id hides.
+// Carries two viewer placeholders (post, then comment) for
+// readableCommunitySql before any WHERE parameters.
 const OWN_REPORT_TARGET_LABEL_SQL = `CASE ur.target_type
            WHEN 'user' THEN IF(target_user.deleted_at IS NULL, target_user.username, NULL)
-           WHEN 'post' THEN IF(target_post.removed_at IS NULL, target_post.title, NULL)
-           WHEN 'comment' THEN IF(target_comment.removed_at IS NULL, LEFT(target_comment.content, 100), NULL)
+           WHEN 'post' THEN IF(target_post.removed_at IS NULL AND ${readableCommunitySql('target_post.community_id')}, target_post.title, NULL)
+           WHEN 'comment' THEN IF(target_comment.removed_at IS NULL AND ${readableCommunitySql('target_comment_post.community_id')}, LEFT(target_comment.content, 100), NULL)
            WHEN 'community' THEN IF(${visibleCommunityColumnsSql('target_community')}, target_community.name, NULL)
            WHEN 'modmail_message' THEN LEFT(target_modmail.body, 100)
          END AS target_label`;
@@ -135,7 +139,9 @@ const OWN_REPORT_TARGET_LABEL_SQL = `CASE ur.target_type
 const OWN_REPORT_SELECT_SQL = `SELECT ur.id, ur.target_type, ${OWN_REPORT_TARGET_LABEL_SQL},
          ur.reason, ur.description, ur.status, ur.community_status, ur.created_at, ur.withdrawn_at
        FROM user_reports ur
-       ${REPORT_TARGET_JOINS_SQL}`;
+       ${REPORT_TARGET_JOINS_SQL}
+       LEFT JOIN posts target_comment_post
+         ON ur.target_type = 'comment' AND target_comment_post.id = target_comment.post_id`;
 
 function toOwnReport(row: OwnReportRow): OwnReportDto {
   return {
@@ -205,7 +211,7 @@ export class ReportsService {
         ? { type: input.context_type, id: input.context_id }
         : null;
     if (context) {
-      await this.assertContextBelongsTo(context, target.id);
+      await this.assertContextBelongsTo(context, target.id, reporterId);
     }
 
     const connection = await this.pool.getConnection();
@@ -336,7 +342,7 @@ export class ReportsService {
       `${OWN_REPORT_SELECT_SQL}
        WHERE ${where}
        ORDER BY ur.created_at ${order}, ur.id ${order} LIMIT ? OFFSET ?`,
-      [...values, limit, offset],
+      [reporterId, reporterId, ...values, limit, offset],
     );
     const [countRows] = await this.pool.execute<
       (RowDataPacket & { total: number | string })[]
@@ -355,7 +361,7 @@ export class ReportsService {
     const [rows] = await this.pool.execute<OwnReportRow[]>(
       `${OWN_REPORT_SELECT_SQL}
        WHERE ur.id = ? AND ur.reporter_id = ? LIMIT 1`,
-      [id, reporterId],
+      [reporterId, reporterId, id, reporterId],
     );
     if (!rows[0]) {
       throw new NotFoundException('Report not found');
@@ -421,9 +427,11 @@ export class ReportsService {
     }
   }
 
-  // None of these filter on removed, deleted or suspended: a report is a
-  // request to review something the reporter saw, and refusing it because a
-  // moderator already acted would discard information about the same actor.
+  // Post and comment targets require the reporter to be able to read the
+  // content's community (matching GET /posts/:id and /comments/:id) so a
+  // non-member cannot probe or report content in a private, deleted, or
+  // suspended community. Removed content inside a readable community and
+  // deleted/suspended community targets themselves remain reportable.
   private async resolveTarget(
     input: CreateReportDto,
     reporterId: string,
@@ -480,7 +488,7 @@ export class ReportsService {
     reporterId: string,
   ): Promise<ResolvedTarget> {
     const { author_id: authorId, community_id: communityId } =
-      await this.contentAuthor(type, id);
+      await this.contentAuthor(type, id, reporterId);
     // chk_user_reports_not_self would also refuse this, with a worse message.
     if (authorId === reporterId) {
       throw new BadRequestException(`You cannot report your own ${type}`);
@@ -562,26 +570,29 @@ export class ReportsService {
   private async assertContextBelongsTo(
     context: { type: ReportContextType; id: string },
     reportedUserId: string,
+    reporterId: string,
   ): Promise<void> {
     if (
-      (await this.contentAuthor(context.type, context.id)).author_id !==
-      reportedUserId
+      (await this.contentAuthor(context.type, context.id, reporterId))
+        .author_id !== reportedUserId
     ) {
       throw new BadRequestException('Invalid report context');
     }
   }
 
   // The content's author and community: a post's own, a comment's through
-  // its post.
+  // its post. Restricted to communities the reporter may read, so an
+  // unreadable target answers 404 without confirming it exists.
   private async contentAuthor(
     type: ReportContextType,
     id: string,
+    reporterId: string,
   ): Promise<ContentAuthorRow> {
     const [rows] = await this.pool.execute<ContentAuthorRow[]>(
       type === 'post'
-        ? 'SELECT author_id, community_id FROM posts WHERE id = ? LIMIT 1'
-        : 'SELECT comments.author_id, posts.community_id FROM comments JOIN posts ON posts.id = comments.post_id WHERE comments.id = ? LIMIT 1',
-      [id],
+        ? `SELECT author_id, community_id FROM posts WHERE id = ? AND ${readableCommunitySql('posts.community_id')} LIMIT 1`
+        : `SELECT comments.author_id, posts.community_id FROM comments JOIN posts ON posts.id = comments.post_id WHERE comments.id = ? AND ${readableCommunitySql('posts.community_id')} LIMIT 1`,
+      [id, reporterId],
     );
     if (!rows[0]) {
       throw new NotFoundException(

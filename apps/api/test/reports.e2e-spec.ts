@@ -31,7 +31,9 @@ const TARGET_LABELS: Record<string, string> = {
   [AUTHOR]: 'target',
   'post-1': 'Post one',
   'post-2': 'Post two',
+  'private-post': 'SECRET-TITLE',
   'comment-1': 'A comment',
+  'private-comment': 'SECRET-COMMENT',
   'community-id': 'a-community',
 };
 
@@ -73,40 +75,126 @@ describe('Report endpoint (e2e)', () => {
     releases = 0;
     rateLimitRetry = null;
     rateLimitCalls = [];
-    const posts: Record<string, string> = {
-      'post-1': AUTHOR,
-      'post-2': AUTHOR,
-      // Resolution ignores content state, so these read like any other post.
-      'removed-post': AUTHOR,
-      'post-in-deleted-community': AUTHOR,
-      'own-post': REPORTER,
+    const posts: Record<string, { author_id: string; community_id: string }> = {
+      'post-1': { author_id: AUTHOR, community_id: 'community-of-content' },
+      'post-2': { author_id: AUTHOR, community_id: 'community-of-content' },
+      // Resolution ignores removed_at, so a removed post in a readable community is reportable.
+      'removed-post': {
+        author_id: AUTHOR,
+        community_id: 'community-of-content',
+      },
+      'post-in-deleted-community': {
+        author_id: AUTHOR,
+        community_id: 'deleted-id',
+      },
+      'private-post': { author_id: AUTHOR, community_id: 'private-id' },
+      'own-post': { author_id: REPORTER, community_id: 'community-of-content' },
     };
-    const comments: Record<string, string> = {
-      'comment-1': 'other-user-id',
-      'removed-comment': AUTHOR,
-      'own-comment': REPORTER,
+    const comments: Record<
+      string,
+      { author_id: string; community_id: string }
+    > = {
+      'comment-1': {
+        author_id: 'other-user-id',
+        community_id: 'community-of-content',
+      },
+      'removed-comment': {
+        author_id: AUTHOR,
+        community_id: 'community-of-content',
+      },
+      'private-comment': { author_id: AUTHOR, community_id: 'private-id' },
+      'own-comment': {
+        author_id: REPORTER,
+        community_id: 'community-of-content',
+      },
     };
-    const communities: Record<string, { id: string; creator_id: string }> = {
+    const communities: Record<
+      string,
+      {
+        id: string;
+        creator_id: string;
+        visibility?: 'public' | 'private';
+        deleted?: boolean;
+        suspended?: boolean;
+      }
+    > = {
       'a-community': { id: 'community-id', creator_id: AUTHOR },
-      'deleted-community': { id: 'deleted-id', creator_id: AUTHOR },
-      'suspended-community': { id: 'suspended-id', creator_id: AUTHOR },
+      'community-of-content': {
+        id: 'community-of-content',
+        creator_id: AUTHOR,
+      },
+      'private-community': {
+        id: 'private-id',
+        creator_id: AUTHOR,
+        visibility: 'private',
+      },
+      'deleted-community': {
+        id: 'deleted-id',
+        creator_id: AUTHOR,
+        deleted: true,
+      },
+      'suspended-community': {
+        id: 'suspended-id',
+        creator_id: AUTHOR,
+        suspended: true,
+      },
       'own-community': { id: 'own-id', creator_id: REPORTER },
     };
+    const canReadCommunity = (communityId: string, viewerId: string) => {
+      const community = Object.values(communities).find(
+        (c) => c.id === communityId,
+      );
+      if (!community || community.deleted || community.suspended) {
+        return false;
+      }
+      return (
+        community.visibility !== 'private' || community.creator_id === viewerId
+      );
+    };
     // Returns whole stored rows, moderator-only columns included, so the
-    // service's mapping is what keeps them out of a response.
-    const ownReportRow = (report: StoredReport) => ({
-      ...report,
-      target_label: TARGET_LABELS[report.target_id as string] ?? null,
-    });
+    // service's mapping is what keeps them out of a response. Also applies
+    // readableCommunitySql to post and comment labels when the SQL checks it.
+    const ownReportRow = (
+      report: StoredReport,
+      sql: string,
+      viewer: string,
+    ) => {
+      const targetId = report.target_id as string;
+      const checksReadability =
+        sql.includes("communities.visibility <> 'private'") &&
+        sql.includes('target_post.community_id') &&
+        sql.includes('target_comment_post.community_id');
+      let label: string | null = TARGET_LABELS[targetId] ?? null;
+      if (checksReadability) {
+        if (report.target_type === 'post' && targetId in posts) {
+          if (!canReadCommunity(posts[targetId].community_id, viewer)) {
+            label = null;
+          }
+        } else if (report.target_type === 'comment' && targetId in comments) {
+          if (!canReadCommunity(comments[targetId].community_id, viewer)) {
+            label = null;
+          }
+        }
+      }
+      return {
+        ...report,
+        target_label: label,
+      };
+    };
     const ownReports = (sql: string, values: unknown[]) => {
+      const hasLabelViewers = sql.includes('target_comment_post.community_id');
+      const offset = hasLabelViewers ? 2 : 0;
       if (sql.includes('WHERE ur.id = ? AND ur.reporter_id = ?')) {
         return stored.filter(
           (report) =>
-            report.id === values[0] && report.reporter_id === values[1],
+            report.id === values[offset] &&
+            report.reporter_id === values[offset + 1],
         );
       }
-      let parameter = 1;
-      let result = stored.filter((report) => report.reporter_id === values[0]);
+      let parameter = offset + 1;
+      let result = stored.filter(
+        (report) => report.reporter_id === values[offset],
+      );
       if (sql.includes('ur.status = ?')) {
         const status = values[parameter++];
         result = result.filter((report) => report.status === status);
@@ -127,7 +215,12 @@ describe('Report endpoint (e2e)', () => {
       const key = values[0] as string;
       let rows: unknown[] = [];
       if (sql.startsWith('SELECT ur.id, ur.target_type')) {
-        rows = ownReports(sql, values).map(ownReportRow);
+        const viewer = sql.includes('target_comment_post.community_id')
+          ? String(values[0])
+          : '';
+        rows = ownReports(sql, values).map((report) =>
+          ownReportRow(report, sql, viewer),
+        );
         if (sql.includes('LIMIT ? OFFSET ?')) {
           const limit = Number(values[values.length - 2]);
           const offset = Number(values[values.length - 1]);
@@ -144,23 +237,30 @@ describe('Report endpoint (e2e)', () => {
           ];
         }
       } else if (sql.startsWith('SELECT author_id, community_id FROM posts')) {
+        const post = posts[key];
+        const enforcesReadability = sql.includes(
+          "communities.visibility <> 'private'",
+        );
         rows =
-          key in posts
-            ? [{ author_id: posts[key], community_id: 'community-of-content' }]
+          post &&
+          (!enforcesReadability ||
+            canReadCommunity(post.community_id, String(values[1])))
+            ? [post]
             : [];
       } else if (
         sql.startsWith(
           'SELECT comments.author_id, posts.community_id FROM comments',
         )
       ) {
+        const comment = comments[key];
+        const enforcesReadability = sql.includes(
+          "communities.visibility <> 'private'",
+        );
         rows =
-          key in comments
-            ? [
-                {
-                  author_id: comments[key],
-                  community_id: 'community-of-content',
-                },
-              ]
+          comment &&
+          (!enforcesReadability ||
+            canReadCommunity(comment.community_id, String(values[1])))
+            ? [comment]
             : [];
       } else if (sql.startsWith('SELECT id, creator_id FROM communities')) {
         rows = key in communities ? [communities[key]] : [];
@@ -485,16 +585,40 @@ describe('Report endpoint (e2e)', () => {
     });
   });
 
-  // A report is a request for review of something the reporter saw.
+  // A report is a request for review of something the reporter could read.
   it.each([
     ['post', 'removed-post'],
     ['comment', 'removed-comment'],
-    ['post', 'post-in-deleted-community'],
     ['community', 'deleted-community'],
     ['community', 'suspended-community'],
   ])('accepts a report of the hidden %s %s', async (type, target) => {
     await reportOf(type, target).expect(201);
     expect(stored).toHaveLength(1);
+  });
+
+  // Unreadable community content (private non-member, deleted, or suspended)
+  // answers 404 without confirming existence.
+  it.each([
+    ['post', 'private-post'],
+    ['comment', 'private-comment'],
+    ['post', 'post-in-deleted-community'],
+  ])(
+    'refuses a non-member report of unreadable %s %s with 404',
+    async (type, target) => {
+      await reportOf(type, target).expect(404);
+      expect(stored).toHaveLength(0);
+    },
+  );
+
+  it('refuses a user report whose evidence context is in a private community', async () => {
+    await submit({
+      target_type: 'user',
+      target: 'target',
+      reason: 'spam',
+      context_type: 'post',
+      context_id: 'private-post',
+    }).expect(404);
+    expect(stored).toHaveLength(0);
   });
 
   describe('duplicates', () => {
@@ -734,6 +858,56 @@ describe('Report endpoint (e2e)', () => {
         'a-community',
         null,
       ]);
+    });
+
+    it('returns target_label as null for private-community posts and comments the reporter cannot read', async () => {
+      stored.push(
+        {
+          id: 'r-priv-post',
+          reporter_id: REPORTER,
+          reported_user_id: AUTHOR,
+          reason: 'spam',
+          description: null,
+          context_type: null,
+          context_id: null,
+          target_type: 'post',
+          target_id: 'private-post',
+          target_author_id: AUTHOR,
+          status: 'open',
+          created_at: new Date(FIRST_CREATED_AT).toISOString(),
+          withdrawn_at: null,
+          resolution: null,
+          resolution_note: null,
+          reviewed_by: null,
+          reviewed_at: null,
+        },
+        {
+          id: 'r-priv-comment',
+          reporter_id: REPORTER,
+          reported_user_id: AUTHOR,
+          reason: 'spam',
+          description: null,
+          context_type: null,
+          context_id: null,
+          target_type: 'comment',
+          target_id: 'private-comment',
+          target_author_id: AUTHOR,
+          status: 'open',
+          created_at: new Date(FIRST_CREATED_AT + 60_000).toISOString(),
+          withdrawn_at: null,
+          resolution: null,
+          resolution_note: null,
+          reviewed_by: null,
+          reviewed_at: null,
+        },
+      );
+
+      const body = await list('?sort=oldest');
+      expect(body.items.map((item) => item.target_label)).toEqual([null, null]);
+
+      const single = (await mine.get('/reports/r-priv-post').expect(200))
+        .body as { target_label: string | null };
+      expect(single.target_label).toBeNull();
     });
 
     it('filters on status and target_type, with a matching total', async () => {

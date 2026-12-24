@@ -3301,12 +3301,13 @@ Each item, from both read routes, is exactly:
 - `target_label` is the username, community name, post title or the first 100
   characters of the comment. It is `null` when the target no longer exists (it is
   left-joined; `target_id` has no foreign key, see [Report targets](#report-targets))
-  **and when the target is no longer publicly readable**: an anonymised account, a
-  deleted community, or a removed post or comment. Otherwise this route would show
-  the reporter a removed post's title or comment text that `GET /posts/:id` hides
-  from everyone but reviewers. Removal and deletion are publicly observable anyway,
-  so a `null` label reveals nothing about the moderation outcome. The admin queue
-  keeps the label in those cases.
+  **and when the reporter cannot read it**: an anonymised account, a deleted or
+  suspended community, a removed post or comment, or a post or comment in a
+  private community the reporter is not a member of. Otherwise this route would
+  show the reporter a title or comment excerpt that `GET /posts/:id` hides from
+  them. `POST /reports` likewise refuses `post` and `comment` targets (and
+  user-report evidence context) in unreadable communities with `404`. The admin
+  queue keeps the label in those cases.
 - `withdrawn_at` is set once the reporter withdraws the report.
 
 **Withheld:** `resolution`, `resolution_note`, `reviewed_by` (and the reviewer's
