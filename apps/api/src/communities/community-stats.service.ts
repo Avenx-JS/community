@@ -22,7 +22,7 @@ import {
 
 // The community by name, with the viewer's access (one placeholder, before
 // the name). Values: viewer or null, name.
-export const STATS_COMMUNITY_SQL = `SELECT id, creator_id, created_at, ${accessColumnsSql('communities')}
+export const STATS_COMMUNITY_SQL = `SELECT communities.id, communities.creator_id, communities.created_at, ${accessColumnsSql('communities')}
        FROM communities ${VIEWER_JOIN_SQL}
        WHERE name = ? AND ${COMMUNITY_VISIBLE_PREDICATE} LIMIT 1`;
 

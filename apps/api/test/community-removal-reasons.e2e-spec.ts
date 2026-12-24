@@ -1,10 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -94,7 +88,11 @@ describe('Community removal reasons (e2e)', () => {
       const flat = sql.replace(/\s+/g, ' ').trim();
 
       if (flat.startsWith('SELECT c.id, c.name, c.creator_id, c.visibility')) {
-        const [actorA, , name] = values as [string | null, string | null, string];
+        const [actorA, , name] = values as [
+          string | null,
+          string | null,
+          string,
+        ];
         const community = communities.find((row) => row.name === name);
         if (!community) return [];
         const canModerate =
@@ -143,13 +141,17 @@ describe('Community removal reasons (e2e)', () => {
       if (flat.startsWith('SELECT id FROM community_removal_reasons')) {
         const communityId = values[0] as string;
         return reasons
-          .filter((r) => r.community_id === communityId && r.deleted_at === null)
+          .filter(
+            (r) => r.community_id === communityId && r.deleted_at === null,
+          )
           .map((r) => ({ id: r.id }));
       }
 
       if (
         flat.includes('FROM community_removal_reasons') &&
-        flat.includes('WHERE id = ? AND community_id = ? AND deleted_at IS NULL')
+        flat.includes(
+          'WHERE id = ? AND community_id = ? AND deleted_at IS NULL',
+        )
       ) {
         const [id, communityId] = values as [string, string];
         const found = reasons.find(
@@ -189,7 +191,9 @@ describe('Community removal reasons (e2e)', () => {
       if (flat.includes('FROM community_removal_reasons')) {
         const communityId = values[0] as string;
         return reasons
-          .filter((r) => r.community_id === communityId && r.deleted_at === null)
+          .filter(
+            (r) => r.community_id === communityId && r.deleted_at === null,
+          )
           .sort(
             (a, b) =>
               a.position - b.position ||
@@ -226,7 +230,9 @@ describe('Community removal reasons (e2e)', () => {
         return { affectedRows: 0 };
       }
 
-      if (flat.startsWith('UPDATE community_removal_reasons SET position = ?')) {
+      if (
+        flat.startsWith('UPDATE community_removal_reasons SET position = ?')
+      ) {
         const [position, id] = values as [number, string];
         const found = reasons.find((r) => r.id === id && r.deleted_at === null);
         if (found) {
@@ -499,4 +505,3 @@ describe('Community removal reasons (e2e)', () => {
       .expect(400);
   });
 });
-

@@ -160,6 +160,8 @@ describe('Modmail (e2e)', () => {
         }
         return result({ affectedRows: 1 });
       }
+      // The note summary of a thread detail for the team: none stored.
+      if (sql.includes('FROM community_user_notes')) return result([]);
       // The lists.
       if (sql.includes('FROM modmail_threads t') && sql.includes('LIMIT ?')) {
         const own = sql.includes('t.user_id = ?');
@@ -330,6 +332,7 @@ describe('Modmail (e2e)', () => {
     expect(opened.body).toMatchObject({
       started_by: 'moderators',
       username: 'other_user',
+      mod_notes: { count: 0, latest_label: null },
     });
     expect(notifications.map((row) => row[1])).toEqual(['u-other']);
     await as('other_user')

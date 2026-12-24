@@ -177,6 +177,7 @@ describe('Community endpoints (e2e)', () => {
       );
 
     const pool = {
+      // eslint-disable-next-line @typescript-eslint/require-await -- a fake pool: throws must reject
       execute: async (sql: string, values: unknown[]) => {
         queryCalls.push({ sql, values });
 
@@ -468,7 +469,8 @@ describe('Community endpoints (e2e)', () => {
       .useValue(pool)
       .overrideProvider(AuthService)
       .useValue({
-        validateAccessToken: async (token: string) => tokenUsers[token] ?? null,
+        validateAccessToken: (token: string) =>
+          Promise.resolve(tokenUsers[token] ?? null),
         validateAccessTokenState: (token: string) =>
           Promise.resolve(
             tokenUsers[token]
@@ -675,7 +677,7 @@ describe('Community endpoints (e2e)', () => {
     const secondPage = await request(app.getHttpServer())
       .get('/communities?search=garden&page=2&limit=1')
       .expect(200);
-    expect(secondPage.body.items).toMatchObject([
+    expect((secondPage.body as { items: unknown[] }).items).toMatchObject([
       { id: 'community-a', name: 'gardening' },
     ]);
 
@@ -816,7 +818,7 @@ describe('Community endpoints (e2e)', () => {
     const found = await request(app.getHttpServer())
       .get('/communities/gardening')
       .expect(200);
-    expect(Object.keys(found.body).sort()).toEqual([
+    expect(Object.keys(found.body as object).sort()).toEqual([
       'allowed_post_types',
       'banner',
       'created_at',
@@ -895,13 +897,17 @@ describe('Community endpoints (e2e)', () => {
       .post('/communities/unknown/subscribe')
       .set('Authorization', 'Bearer valid-token')
       .expect(404);
-    expect(subscribe.body.message).toBe('Community not found');
+    expect((subscribe.body as { message: string }).message).toBe(
+      'Community not found',
+    );
 
     const unsubscribe = await request(app.getHttpServer())
       .delete('/communities/unknown/subscribe')
       .set('Authorization', 'Bearer valid-token')
       .expect(404);
-    expect(unsubscribe.body.message).toBe('Community not found');
+    expect((unsubscribe.body as { message: string }).message).toBe(
+      'Community not found',
+    );
   });
 
   function seedSubscription(userId: string, communityId: string, at: string) {

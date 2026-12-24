@@ -92,7 +92,6 @@ describe('Comment endpoints (e2e)', () => {
   let bans: Map<string, number | null>;
   let lockedPosts: Set<string>;
   let removedPosts: Set<string>;
-  let ancestryReads: number;
   let moderationLog: Array<{
     community_id: string;
     actor_id: string;
@@ -105,7 +104,6 @@ describe('Comment endpoints (e2e)', () => {
   const removeClock = '2026-11-07T10:00:00.000Z';
   // users.role = 'admin'.
   const platformAdmins = new Set(['platform-admin']);
-  let reviewerChecks: number;
   // The database clock of UTC_TIMESTAMP() in a lock.
   const lockClock = '2026-11-06T09:00:00.000Z';
   // The database clock of UTC_TIMESTAMP() in an edit.
@@ -180,8 +178,6 @@ describe('Comment endpoints (e2e)', () => {
     bans = new Map();
     lockedPosts = new Set();
     removedPosts = new Set();
-    ancestryReads = 0;
-    reviewerChecks = 0;
     moderationLog = [];
     failModerationLog = false;
     // A statement that excludes deleted communities does not see a post in
@@ -214,6 +210,7 @@ describe('Comment endpoints (e2e)', () => {
       (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 
     const pool = {
+      // eslint-disable-next-line @typescript-eslint/require-await -- a fake pool: throws must reject
       execute: async (sql: string, values: unknown[]) => {
         queryCalls.push({ sql, values });
         const names = answerContentNames(sql, values, votes);
@@ -407,7 +404,6 @@ describe('Comment endpoints (e2e)', () => {
         if (sql === REMOVED_CONTENT_REVIEWER_SQL) {
           const [communityId, creatorId, moderatorId, adminId] =
             values as string[];
-          reviewerChecks += 1;
           return [
             [
               {
@@ -643,7 +639,6 @@ describe('Comment endpoints (e2e)', () => {
             current = comments.find((comment) => comment.id === parentId);
             depth += 1;
           }
-          ancestryReads += 1;
           return [
             [
               {
@@ -847,17 +842,22 @@ describe('Comment endpoints (e2e)', () => {
       .get('/posts/post-1/comments')
       .expect(200);
 
-    expect(response.body.post_id).toBe('post-1');
-    expect(
-      response.body.comments.map((comment: TestComment) => comment.id),
-    ).toEqual(['root-1', 'root-2']);
-    expect(response.body.comments[0].replies[0]).toMatchObject({
+    const body = response.body as {
+      post_id: string;
+      comments: { id: string; replies: unknown[] }[];
+    };
+    expect(body.post_id).toBe('post-1');
+    expect(body.comments.map((comment: TestComment) => comment.id)).toEqual([
+      'root-1',
+      'root-2',
+    ]);
+    expect(body.comments[0].replies[0]).toMatchObject({
       id: 'reply-1',
       parent_id: 'root-1',
       replies: [{ id: 'nested-reply', parent_id: 'reply-1' }],
     });
-    expect(response.body.comments[1].replies).toEqual([]);
-    const rootComment = response.body.comments[0] as Record<string, unknown>;
+    expect(body.comments[1].replies).toEqual([]);
+    const rootComment = body.comments[0] as Record<string, unknown>;
     expect(rootComment).not.toHaveProperty('email');
     expect(rootComment).not.toHaveProperty('password_hash');
     expect(rootComment).not.toHaveProperty('auth_sessions');
@@ -869,7 +869,9 @@ describe('Comment endpoints (e2e)', () => {
     const missing = await request(app.getHttpServer())
       .get('/posts/unknown/comments')
       .expect(404);
-    expect(missing.body.message).toBe('Post not found');
+    expect((missing.body as { message: string }).message).toBe(
+      'Post not found',
+    );
   });
 
   it('creates top-level and nested comments for the authenticated user', async () => {
@@ -885,7 +887,7 @@ describe('Comment endpoints (e2e)', () => {
       content: 'New root',
       replies: [],
     });
-    expect(Object.keys(topLevel.body).sort()).toEqual(
+    expect(Object.keys(topLevel.body as object).sort()).toEqual(
       [
         'author_id',
         'author_username',

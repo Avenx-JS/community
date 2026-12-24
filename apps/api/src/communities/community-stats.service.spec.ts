@@ -37,9 +37,10 @@ describe('CommunityStatsService', () => {
     const pool = {
       execute: (sql: string, values: unknown[]) => {
         queries.push({ sql, values });
-        const rows = sql.startsWith('SELECT id, creator_id, created_at')
-          ? answers.get('community')
-          : answers.get(sql);
+        const rows =
+          sql === STATS_COMMUNITY_SQL
+            ? answers.get('community')
+            : answers.get(sql);
         return Promise.resolve([rows ?? [], []]);
       },
     };
