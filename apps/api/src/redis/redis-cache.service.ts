@@ -85,7 +85,12 @@ export class RedisCacheService extends CacheService {
     }
 
     try {
-      const matchPattern = `*cache:${pattern}`;
+      // ioredis applies keyPrefix to get/set/del/unlink, but scanStream sends
+      // MATCH verbatim and emits raw prefixed keys. Scope MATCH to this
+      // client's prefix and strip it before unlink so ioredis does not
+      // double-prefix (e.g. avenx:avenx:cache:...) and delete nothing.
+      const keyPrefix = this.redis.options?.keyPrefix ?? '';
+      const matchPattern = `${keyPrefix}cache:${pattern}`;
       const stream = this.redis.scanStream({
         match: matchPattern,
         count: 100,
@@ -94,17 +99,19 @@ export class RedisCacheService extends CacheService {
       const keysToDelete: string[] = [];
       await new Promise<void>((resolve, reject) => {
         stream.on('data', (keys: string[]) => {
-          if (keys.length > 0) {
-            keysToDelete.push(...keys);
+          for (const key of keys) {
+            if (key.startsWith(keyPrefix)) {
+              keysToDelete.push(key.slice(keyPrefix.length));
+            }
           }
         });
         stream.on('end', () => resolve());
         stream.on('error', (err) => reject(err));
       });
 
-      if (keysToDelete.length > 0) {
-        // Unlink or delete in batches
-        await this.redis.unlink(...keysToDelete);
+      const chunkSize = 500;
+      for (let i = 0; i < keysToDelete.length; i += chunkSize) {
+        await this.redis.unlink(...keysToDelete.slice(i, i + chunkSize));
       }
     } catch (error) {
       this.logger.warn(
