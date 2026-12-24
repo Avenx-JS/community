@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Pool } from 'mysql2/promise';
 import { MYSQL_POOL } from '../auth/auth.service';
+import { readableCommunitySql } from '../common/community-visibility';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ListOwnReportsDto } from './dto/list-own-reports.dto';
 import { ReportsService } from './reports.service';
@@ -324,14 +325,43 @@ describe('ReportsService', () => {
     });
   });
 
-  // A moderator having already acted is no reason to discard a report.
-  it('does not filter resolution on removed, deleted or suspended state', async () => {
+  // Post and comment resolution checks community readability (which excludes
+  // private communities for non-members and deleted/suspended communities)
+  // without filtering on removed_at. Community target resolution keeps
+  // accepting deleted or suspended communities.
+  it('checks community readability for posts and comments while ignoring removed_at', async () => {
     await service.create(report('post', 'post-1'), REPORTER);
     await service.create(report('comment', 'comment-1'), REPORTER);
     await service.create(report('community', 'some-community'), REPORTER);
-    for (const { sql } of poolCalls) {
-      expect(sql).not.toMatch(/removed_at|deleted_at|suspended_at/);
-    }
+
+    expect(poolCalls[0].sql).toContain(
+      readableCommunitySql('posts.community_id'),
+    );
+    expect(poolCalls[0].values).toEqual(['post-1', REPORTER]);
+    expect(poolCalls[0].sql).not.toContain('removed_at');
+
+    expect(poolCalls[1].sql).toContain(
+      readableCommunitySql('posts.community_id'),
+    );
+    expect(poolCalls[1].values).toEqual(['comment-1', REPORTER]);
+    expect(poolCalls[1].sql).not.toContain('removed_at');
+
+    expect(poolCalls[2].sql).not.toMatch(/removed_at|deleted_at|suspended_at/);
+  });
+
+  it('checks community readability for user-report evidence context', async () => {
+    posts['private-post'] = 'reported-id';
+    await service.create(
+      report('user', 'reported_user', {
+        context_type: 'post',
+        context_id: 'private-post',
+      }),
+      REPORTER,
+    );
+    expect(poolCalls[1].sql).toContain(
+      readableCommunitySql('posts.community_id'),
+    );
+    expect(poolCalls[1].values).toEqual(['private-post', REPORTER]);
   });
 
   describe('context on a user target', () => {
@@ -698,9 +728,14 @@ describe('ReportsService: the reporter’s own reports', () => {
       expect(poolCalls).toHaveLength(2);
       for (const call of poolCalls) {
         expect(call.sql).toContain('WHERE ur.reporter_id = ?');
-        expect(call.values[0]).toBe(REPORTER);
       }
-      expect(poolCalls[0].values).toEqual([REPORTER, 20, 0]);
+      expect(poolCalls[0].values).toEqual([
+        REPORTER,
+        REPORTER,
+        REPORTER,
+        20,
+        0,
+      ]);
       expect(poolCalls[1].values).toEqual([REPORTER]);
     });
 
@@ -720,7 +755,14 @@ describe('ReportsService: the reporter’s own reports', () => {
       expect(poolCalls[0].sql).toContain(
         'WHERE ur.reporter_id = ? AND ur.status = ?',
       );
-      expect(poolCalls[0].values).toEqual([REPORTER, 'under_review', 20, 0]);
+      expect(poolCalls[0].values).toEqual([
+        REPORTER,
+        REPORTER,
+        REPORTER,
+        'under_review',
+        20,
+        0,
+      ]);
       expect(poolCalls[1].values).toEqual([REPORTER, 'under_review']);
     });
 
@@ -729,7 +771,14 @@ describe('ReportsService: the reporter’s own reports', () => {
       expect(poolCalls[1].sql).toContain(
         'WHERE ur.reporter_id = ? AND ur.target_type = ?',
       );
-      expect(poolCalls[0].values).toEqual([REPORTER, 'comment', 20, 0]);
+      expect(poolCalls[0].values).toEqual([
+        REPORTER,
+        REPORTER,
+        REPORTER,
+        'comment',
+        20,
+        0,
+      ]);
     });
 
     it('combines both filters and pages by offset', async () => {
@@ -737,7 +786,15 @@ describe('ReportsService: the reporter’s own reports', () => {
         REPORTER,
         query({ status: 'open', target_type: 'user', page: 3, limit: 5 }),
       );
-      expect(poolCalls[0].values).toEqual([REPORTER, 'open', 'user', 5, 10]);
+      expect(poolCalls[0].values).toEqual([
+        REPORTER,
+        REPORTER,
+        REPORTER,
+        'open',
+        'user',
+        5,
+        10,
+      ]);
       expect(poolCalls[1].values).toEqual([REPORTER, 'open', 'user']);
     });
 
@@ -811,17 +868,20 @@ describe('ReportsService: the reporter’s own reports', () => {
       }
     });
 
-    it('labels only what is still publicly readable', async () => {
+    it('labels only what is still readable by the reporter', async () => {
       await service.listOwn(REPORTER, query());
       const sql = poolCalls[0].sql;
       expect(sql).toContain(
         'IF(target_user.deleted_at IS NULL, target_user.username, NULL)',
       );
       expect(sql).toContain(
-        'IF(target_post.removed_at IS NULL, target_post.title, NULL)',
+        `IF(target_post.removed_at IS NULL AND ${readableCommunitySql('target_post.community_id')}, target_post.title, NULL)`,
       );
       expect(sql).toContain(
-        'IF(target_comment.removed_at IS NULL, LEFT(target_comment.content, 100), NULL)',
+        `IF(target_comment.removed_at IS NULL AND ${readableCommunitySql('target_comment_post.community_id')}, LEFT(target_comment.content, 100), NULL)`,
+      );
+      expect(sql).toContain(
+        "LEFT JOIN posts target_comment_post\n         ON ur.target_type = 'comment' AND target_comment_post.id = target_comment.post_id",
       );
       expect(sql).toContain(
         'IF(target_community.deleted_at IS NULL AND target_community.suspended_at IS NULL, target_community.name, NULL)',
@@ -847,7 +907,12 @@ describe('ReportsService: the reporter’s own reports', () => {
       expect(poolCalls[0].sql).toContain(
         'WHERE ur.id = ? AND ur.reporter_id = ? LIMIT 1',
       );
-      expect(poolCalls[0].values).toEqual(['report-1', REPORTER]);
+      expect(poolCalls[0].values).toEqual([
+        REPORTER,
+        REPORTER,
+        'report-1',
+        REPORTER,
+      ]);
     });
 
     it('returns the reporter-facing shape only', async () => {

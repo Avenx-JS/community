@@ -232,9 +232,10 @@ describe('Community report review (e2e)', () => {
         sql.includes('FROM user_reports ur') &&
         sql.includes('WHERE ur.id = ? AND ur.reporter_id = ?')
       ) {
+        const [id, reporter] = values.slice(-2);
         return [
           reports
-            .filter((r) => r.id === values[0] && r.reporter_id === values[1])
+            .filter((r) => r.id === id && r.reporter_id === reporter)
             .map((r) => ({ ...r, target_label: null })),
           [],
         ];
