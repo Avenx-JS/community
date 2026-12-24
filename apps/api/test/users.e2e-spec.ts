@@ -202,6 +202,8 @@ describe('User profile endpoints (e2e)', () => {
         { token_hash: 'hash-a', user_id: 'user-a' },
         { token_hash: 'hash-b', user_id: 'user-b' },
       ],
+      // Unexchanged app sign-in codes (migration 051).
+      auth_app_codes: [{ user_id: 'user-a' }, { user_id: 'user-b' }],
       posts: [
         {
           id: 'post-a',
@@ -943,6 +945,7 @@ describe('User profile endpoints (e2e)', () => {
         'saved_comments',
         'push_subscriptions',
         'notification_stream_tickets',
+        'auth_app_codes',
       ]) {
         expect(owned(table, 'user_id', 'user-a')).toEqual([]);
         expect(owned(table, 'user_id', 'user-b')).toHaveLength(1);

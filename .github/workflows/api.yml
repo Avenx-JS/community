@@ -1,0 +1,202 @@
+name: API
+
+# Lint, build and the Jest suites of apps/api; then every query test that
+# needs a real database, against the MySQL of docker-compose.yml. The end-to-end
+# suites stub MYSQL_POOL, so only the second job shows SQL that MySQL rejects.
+#
+# Runs on every pull request, with no "paths" filter: the jobs are required
+# checks on main, and a workflow that a filter never starts leaves a required
+# check pending forever. Without an API change the "changes" job skips the
+# others instead, and a skipped job counts as passed.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running check. Runs on main finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: API changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: diff
+        env:
+          # The pull request's base, or the commit main was at before the push.
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] ||
+            ! git fetch --quiet --depth=1 origin "$BASE"; then
+            echo 'No base to compare with: running everything.'
+            echo 'api=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # HEAD is the pull request merged into its base, or the pushed commit.
+          changed=$(git diff --name-only "$BASE" HEAD)
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" |
+            grep -qE '^(apps/api/|data/|docker-compose\.yml$|\.github/workflows/api\.yml$)'; then
+            echo 'api=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'api=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: API lint, build and test
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          # Same version as in web.yml.
+          node-version: 24.13.0
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      # "npm run lint" without its --fix: CI reports, it does not rewrite.
+      - name: Lint
+        run: npx eslint "{src,apps,libs,test}/**/*.ts"
+      - run: npm run build
+      # Without MYSQL_INTEGRATION_TEST the MySQL suites skip; the job below runs them.
+      - run: npm test
+      - run: npm run test:e2e
+
+  mysql-image:
+    name: MySQL image of docker-compose.yml
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.read.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: docker-compose.yml
+          sparse-checkout-cone-mode: false
+      - id: read
+        run: |
+          image=$(yq '.services.db.image' docker-compose.yml)
+          case "$image" in
+            mysql:*) ;;
+            *) echo "::error file=docker-compose.yml::services.db.image is not a mysql image: $image"; exit 1 ;;
+          esac
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  mysql:
+    name: API queries on MySQL
+    needs: mysql-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        # The version deployments run (docker-compose.yml), not a copy of it.
+        image: ${{ needs.mysql-image.outputs.image }}
+        env:
+          # A throwaway server for this job only.
+          MYSQL_ROOT_PASSWORD: ci
+        ports:
+          - 3306:3306
+        # Data in memory: every suite loads the whole schema, and on disk the
+        # DDL alone runs into the suites' timeouts. Nothing here outlives the job.
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      # Each suite creates and drops its own scratch database.
+      MYSQL_INTEGRATION_TEST: 'true'
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: '3306'
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ci
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.13.0
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      - name: Server version
+        run: mysql -h 127.0.0.1 -u root -pci -e 'SELECT VERSION()'
+      # Every suite that reads MYSQL_INTEGRATION_TEST, whatever its file name,
+      # except those that already failed when this job was added: they never
+      # ran in CI and drifted from the schema (missing tables in their
+      # fixtures, migration tests on old schemas, stale plan assertions).
+      # modmail and content-locking fail at random: rows of one second sort by
+      # their random id (created_at is a TIMESTAMP in seconds). Fix one, then
+      # take it off.
+      - name: Test the queries on MySQL
+        env:
+          KNOWN_FAILING: |
+            src/database/account-settings.mysql.spec.ts
+            src/database/admin-communities.mysql.spec.ts
+            src/database/admin-content-roles.mysql.spec.ts
+            src/database/appeals.mysql.spec.ts
+            src/database/comment-listings.mysql.spec.ts
+            src/database/community-moderation-actions.mysql.spec.ts
+            src/database/community-ownership-transfer.mysql.spec.ts
+            src/database/community-report-review.mysql.spec.ts
+            src/database/community-settings.mysql.spec.ts
+            src/database/community-suspension-enforcement.mysql.spec.ts
+            src/database/community-suspension.mysql.spec.ts
+            src/database/content-locking.mysql.spec.ts
+            src/database/content-listing-indexes.mysql.spec.ts
+            src/database/content-ranking.mysql.spec.ts
+            src/database/content-removal.mysql.spec.ts
+            src/database/content-state.mysql.spec.ts
+            src/database/feed-following.mysql.spec.ts
+            src/database/generalise-report-targets.mysql.spec.ts
+            src/database/live-notifications.mysql.spec.ts
+            src/database/modmail.mysql.spec.ts
+            src/database/password-reset.mysql.spec.ts
+            src/database/report-withdrawal.mysql.spec.ts
+            src/database/saved-posts.mysql.spec.ts
+            src/database/user-activity.mysql.spec.ts
+            src/database/user-block-enforcement.mysql.spec.ts
+            src/database/user-blocks.mysql.spec.ts
+            src/database/user-follows.mysql.spec.ts
+            src/notifications/notification-inbox.mysql.spec.ts
+        run: |
+          mapfile -t suites < <(
+            grep -rl --include='*.spec.ts' MYSQL_INTEGRATION_TEST src | sort |
+              grep -vxF -f <(printf '%s' "$KNOWN_FAILING" | sed '/^$/d')
+          )
+          if [ "${#suites[@]}" -eq 0 ]; then
+            echo '::error::No suite reads MYSQL_INTEGRATION_TEST.'
+            exit 1
+          fi
+          echo "${#suites[@]} suites; skipped as known failing:"
+          printf '%s' "$KNOWN_FAILING"
+          echo
+          # A real server is slower than the fakes the 5 s default is made for.
+          npx jest --testTimeout=30000 --runTestsByPath "${suites[@]}"

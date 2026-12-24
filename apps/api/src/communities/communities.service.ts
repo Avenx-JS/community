@@ -237,7 +237,7 @@ export const OWNER_USERNAME_SQL =
 
 // Both community predicates: soft deletion (022) and suspension (025).
 // Values: viewer or null, name.
-export const LISTED_COMMUNITY_ID_SQL = `SELECT id, ${accessColumnsSql('communities')} FROM communities ${VIEWER_JOIN_SQL} WHERE name = ? AND ${COMMUNITY_VISIBLE_PREDICATE} LIMIT 1`;
+export const LISTED_COMMUNITY_ID_SQL = `SELECT communities.id, ${accessColumnsSql('communities')} FROM communities ${VIEWER_JOIN_SQL} WHERE name = ? AND ${COMMUNITY_VISIBLE_PREDICATE} LIMIT 1`;
 
 @Injectable()
 export class CommunitiesService {

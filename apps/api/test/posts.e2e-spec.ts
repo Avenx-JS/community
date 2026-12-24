@@ -186,6 +186,7 @@ describe('Post endpoints (e2e)', () => {
       ).filter((userId) => userId !== authorId);
 
     const pool = {
+      // eslint-disable-next-line @typescript-eslint/require-await -- a fake pool: throws must reject
       execute: async (sql: string, values: unknown[]) => {
         queryCalls.push({ sql, values });
         const names = answerContentNames(sql, values, votes);
@@ -738,14 +739,17 @@ describe('Post endpoints (e2e)', () => {
       sort: 'new',
       items: [{ id: 'post-2', title: 'Second' }],
     });
-    const listedPost = firstPage.body.items[0] as Record<string, unknown>;
+    const listedPost = (firstPage.body as { items: unknown[] })
+      .items[0] as Record<string, unknown>;
     expect(listedPost).not.toHaveProperty('email');
     expect(listedPost).not.toHaveProperty('password_hash');
     expect(listedPost).not.toHaveProperty('auth_sessions');
     const secondPage = await request(app.getHttpServer())
       .get('/posts?community_id=community-1&page=2&limit=1')
       .expect(200);
-    expect(secondPage.body.items).toMatchObject([{ id: 'post-1' }]);
+    expect((secondPage.body as { items: unknown[] }).items).toMatchObject([
+      { id: 'post-1' },
+    ]);
 
     await request(app.getHttpServer())
       .get('/posts?community_id=community-1%27%20OR%201%3D1')
@@ -788,7 +792,7 @@ describe('Post endpoints (e2e)', () => {
         id: expect.any(String),
         created_at: expect.any(String),
       });
-      expect(Object.keys(response.body).sort()).toEqual(
+      expect(Object.keys(response.body as object).sort()).toEqual(
         [
           'author_id',
           'author_username',
@@ -955,7 +959,9 @@ describe('Post endpoints (e2e)', () => {
     const missing = await request(app.getHttpServer())
       .get('/posts/unknown')
       .expect(404);
-    expect(missing.body.message).toBe('Post not found');
+    expect((missing.body as { message: string }).message).toBe(
+      'Post not found',
+    );
 
     await request(app.getHttpServer())
       .get('/posts/post-1%27%20OR%201%3D1')

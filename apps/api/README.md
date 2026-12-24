@@ -8274,6 +8274,21 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+The suites that check a query on a real server skip unless
+`MYSQL_INTEGRATION_TEST=true` is set, with `MYSQL_*` credentials that may create
+and drop scratch databases. The end-to-end suites stub the database, so only
+these show SQL that MySQL rejects:
+
+```bash
+$ MYSQL_INTEGRATION_TEST=true MYSQL_USER=root MYSQL_PASSWORD=... npm test
+```
+
+CI (`.github/workflows/api.yml`) runs lint (without `--fix`), the build, both
+suites and then every such suite against the MySQL image of
+`docker-compose.yml`, on each pull request that changes `apps/api`, `data` or
+`docker-compose.yml`. Suites that already failed when that job was added are
+listed there as known failing and skipped; take one off the list once it passes.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

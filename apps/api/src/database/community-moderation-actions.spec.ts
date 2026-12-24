@@ -242,10 +242,9 @@ describe('migrations from 042 on, on the moderation log', () => {
       appendedBy(COMMUNITY_MODERATION_TARGET_ADDITIONS, '050'),
     );
     const sql050 = normalise(
-      read('../../../../data/migrations/050_create_community_removal_reasons.sql').replace(
-        /^--.*$/gm,
-        '',
-      ),
+      read(
+        '../../../../data/migrations/050_create_community_removal_reasons.sql',
+      ).replace(/^--.*$/gm, ''),
     );
     expect(sql050).toContain(
       'ALTER TABLE community_moderation_actions ' +

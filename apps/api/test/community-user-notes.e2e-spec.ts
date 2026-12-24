@@ -1,10 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -97,7 +91,11 @@ describe('Community user notes (e2e)', () => {
       const flat = sql.replace(/\s+/g, ' ').trim();
 
       if (flat.startsWith('SELECT c.id, c.name, c.creator_id, c.visibility')) {
-        const [actorA, , name] = values as [string | null, string | null, string];
+        const [actorA, , name] = values as [
+          string | null,
+          string | null,
+          string,
+        ];
         const community = communities.find((row) => row.name === name);
         if (!community) return [];
         const canModerate =
@@ -107,7 +105,9 @@ describe('Community user notes (e2e)', () => {
         return [{ ...community, can_moderate: canModerate ? 1 : 0 }];
       }
 
-      if (flat.startsWith('SELECT id, username FROM users WHERE username = ?')) {
+      if (
+        flat.startsWith('SELECT id, username FROM users WHERE username = ?')
+      ) {
         const targetUsername = values[0] as string;
         for (const [id, user] of users.entries()) {
           if (user.username === targetUsername && !user.deleted) {
@@ -117,7 +117,11 @@ describe('Community user notes (e2e)', () => {
         return [];
       }
 
-      if (flat.startsWith('SELECT id FROM posts WHERE id = ? AND community_id = ?')) {
+      if (
+        flat.startsWith(
+          'SELECT id FROM posts WHERE id = ? AND community_id = ?',
+        )
+      ) {
         const [postId, communityId] = values as [string, string];
         return posts.get(postId) === communityId ? [{ id: postId }] : [];
       }
@@ -158,7 +162,9 @@ describe('Community user notes (e2e)', () => {
         return { affectedRows: 1 };
       }
 
-      if (flat.startsWith('SELECT COUNT(*) AS total FROM community_user_notes')) {
+      if (
+        flat.startsWith('SELECT COUNT(*) AS total FROM community_user_notes')
+      ) {
         const [communityId, userId] = values as [string, string];
         const total = notes.filter(
           (n) =>
@@ -169,7 +175,10 @@ describe('Community user notes (e2e)', () => {
         return [{ total }];
       }
 
-      if (flat.includes('FROM community_user_notes n') && flat.includes('WHERE n.id = ?')) {
+      if (
+        flat.includes('FROM community_user_notes n') &&
+        flat.includes('WHERE n.id = ?')
+      ) {
         const id = values[0] as string;
         const found = notes.find((n) => n.id === id);
         return found
@@ -198,15 +207,15 @@ describe('Community user notes (e2e)', () => {
               n.user_id === userId &&
               n.deleted_at === null,
           )
-          .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id));
-        return filtered
-          .slice(offsetRaw, offsetRaw + limitRaw)
-          .map((n) => ({
-            ...n,
-            username: usernameOf(n.user_id),
-            author_username: usernameOf(n.author_id),
-            created_at: new Date(n.created_at),
-          }));
+          .sort(
+            (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
+          );
+        return filtered.slice(offsetRaw, offsetRaw + limitRaw).map((n) => ({
+          ...n,
+          username: usernameOf(n.user_id),
+          author_username: usernameOf(n.author_id),
+          created_at: new Date(n.created_at),
+        }));
       }
 
       if (flat.startsWith('SELECT id FROM community_user_notes WHERE id = ?')) {
@@ -221,7 +230,11 @@ describe('Community user notes (e2e)', () => {
         return found ? [{ id: found.id }] : [];
       }
 
-      if (flat.startsWith('UPDATE community_user_notes SET deleted_at = UTC_TIMESTAMP()')) {
+      if (
+        flat.startsWith(
+          'UPDATE community_user_notes SET deleted_at = UTC_TIMESTAMP()',
+        )
+      ) {
         const id = values[0] as string;
         const found = notes.find((n) => n.id === id && n.deleted_at === null);
         if (found) {
@@ -441,4 +454,3 @@ describe('Community user notes (e2e)', () => {
       .expect(404);
   });
 });
-

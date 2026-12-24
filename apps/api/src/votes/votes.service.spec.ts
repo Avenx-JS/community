@@ -26,6 +26,7 @@ describe('VotesService', () => {
       commit: jest.fn().mockResolvedValue(undefined),
       rollback: jest.fn().mockResolvedValue(undefined),
       release: jest.fn(),
+      // eslint-disable-next-line @typescript-eslint/require-await -- a fake pool: throws must reject
       execute: async (sql: string, values: unknown[]) => {
         queries.push({ sql, values });
         if (sql.includes('FOR UPDATE')) {
@@ -87,7 +88,7 @@ describe('VotesService', () => {
         throw new Error(`Unexpected SQL query: ${sql}`);
       },
     };
-    const pool = { getConnection: async () => connection };
+    const pool = { getConnection: () => Promise.resolve(connection) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VotesService,
