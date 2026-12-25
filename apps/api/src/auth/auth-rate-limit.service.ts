@@ -66,14 +66,23 @@ interface AuthRateLimitConfig {
   appTokenIp: RateLimitOptions;
 }
 
+// Express routes trailing-slash and letter-case variants to the same handler.
+// Normalize before matching so those variants cannot bypass per-route buckets.
+export function normalizeRateLimitPath(path: string): string {
+  const lower = path.toLowerCase();
+  const trimmed = lower.replace(/\/+$/, '');
+  return trimmed === '' ? '/' : trimmed;
+}
+
 // The routes that take a file: each decodes and re-encodes an image or
 // stores a video, so they cost far more than any other write.
 export function isMediaUpload(method: string, path: string): boolean {
+  const normalizedPath = normalizeRateLimitPath(path);
   return (
-    (method === 'POST' && path === '/media') ||
+    (method === 'POST' && normalizedPath === '/media') ||
     (method === 'PUT' &&
-      (path === '/users/me/avatar' ||
-        /^\/communities\/[^/]+\/(icon|banner)$/.test(path)))
+      (normalizedPath === '/users/me/avatar' ||
+        /^\/communities\/[^/]+\/(icon|banner)$/.test(normalizedPath)))
   );
 }
 
@@ -322,6 +331,7 @@ export class AuthRateLimitService {
     path: string,
     accountId?: string,
   ): Promise<number | null> {
+    const normalizedPath = normalizeRateLimitPath(path);
     const isRead = method === 'GET' || method === 'HEAD';
     const signals = [
       this.signal('api:request:ip', ip, this.config.apiRequestIp),
@@ -344,7 +354,8 @@ export class AuthRateLimitService {
 
     if (
       method === 'POST' &&
-      (path === '/posts' || /^\/posts\/[^/]+\/comments$/.test(path))
+      (normalizedPath === '/posts' ||
+        /^\/posts\/[^/]+\/comments$/.test(normalizedPath))
     ) {
       signals.push(
         this.signal('api:content:create:ip', ip, this.config.contentCreateIp),
@@ -365,7 +376,7 @@ export class AuthRateLimitService {
       }
     }
 
-    if (isMediaUpload(method, path)) {
+    if (isMediaUpload(method, normalizedPath)) {
       signals.push(
         this.signal('api:media:upload:ip', ip, this.config.mediaUploadIp),
       );
@@ -382,7 +393,7 @@ export class AuthRateLimitService {
 
     // Account deletion verifies a password, so it is also a password-guessing
     // oracle for anyone holding an access token.
-    if (method === 'DELETE' && path === '/users/me') {
+    if (method === 'DELETE' && normalizedPath === '/users/me') {
       signals.push(
         this.signal('account:delete:ip', ip, this.config.accountDeleteIp),
       );
@@ -397,7 +408,7 @@ export class AuthRateLimitService {
       }
     }
 
-    if (method === 'POST' && path === '/reports') {
+    if (method === 'POST' && normalizedPath === '/reports') {
       signals.push(
         this.signal('report:create:ip', ip, this.config.reportCreateIp),
       );
@@ -415,7 +426,7 @@ export class AuthRateLimitService {
     // A public full-text query over every post and comment: far costlier than
     // a read the general bucket was sized for. Per IP only, since the route
     // needs no token.
-    if (method === 'GET' && path === '/search') {
+    if (method === 'GET' && normalizedPath === '/search') {
       signals.push(this.signal('api:search:ip', ip, this.config.searchIp));
     }
 
@@ -423,7 +434,7 @@ export class AuthRateLimitService {
     // one notified) is a known abuse pattern. Per account, an hour.
     if (
       method === 'POST' &&
-      /^\/users\/[^/]+\/follow$/.test(path) &&
+      /^\/users\/[^/]+\/follow$/.test(normalizedPath) &&
       accountId
     ) {
       signals.push(
@@ -435,7 +446,7 @@ export class AuthRateLimitService {
     // account can reach no other write. One appeal per decision already
     // bounds them; this bounds the refusals and the probing. Per account, a
     // day.
-    if (method === 'POST' && path === '/appeals' && accountId) {
+    if (method === 'POST' && normalizedPath === '/appeals' && accountId) {
       signals.push(
         this.signal('api:appeal:account', accountId, this.config.appealAccount),
       );
@@ -444,7 +455,7 @@ export class AuthRateLimitService {
     // Username and community-name checks: enumeration oracles, as
     // registering and creating are, asked while a form is typed in. The
     // username one is public, so per IP; the community one needs a token.
-    if (method === 'GET' && path === '/auth/username-available') {
+    if (method === 'GET' && normalizedPath === '/auth/username-available') {
       signals.push(
         this.signal(
           'auth:username-available:ip',
@@ -455,7 +466,7 @@ export class AuthRateLimitService {
     }
     if (
       method === 'GET' &&
-      path === '/communities/name-available' &&
+      normalizedPath === '/communities/name-available' &&
       accountId
     ) {
       signals.push(
@@ -470,7 +481,11 @@ export class AuthRateLimitService {
     // An editor asks on every keystroke, and each answer reveals accounts:
     // its own budget per account (the route needs a token), apart from the
     // general read limit.
-    if (method === 'GET' && path === '/users/autocomplete' && accountId) {
+    if (
+      method === 'GET' &&
+      normalizedPath === '/users/autocomplete' &&
+      accountId
+    ) {
       signals.push(
         this.signal(
           'api:autocomplete:account',

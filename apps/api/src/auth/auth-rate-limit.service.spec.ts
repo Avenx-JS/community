@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import { createHmac } from 'node:crypto';
 import type { Pool } from 'mysql2/promise';
-import { AuthRateLimitService, isMediaUpload } from './auth-rate-limit.service';
+import {
+  AuthRateLimitService,
+  isMediaUpload,
+  normalizeRateLimitPath,
+} from './auth-rate-limit.service';
 
 describe('AuthRateLimitService', () => {
   let service: AuthRateLimitService;
@@ -664,4 +668,96 @@ describe('AuthRateLimitService', () => {
       ]);
     },
   );
+  describe('path normalization', () => {
+    it.each([
+      ['/posts', '/posts'],
+      ['/posts/', '/posts'],
+      ['/Posts', '/posts'],
+      ['/POSTS/', '/posts'],
+      ['/posts/abc/COMMENTS/', '/posts/abc/comments'],
+      ['/users/me/', '/users/me'],
+      ['/Users/Me/', '/users/me'],
+      ['/', '/'],
+      ['///', '/'],
+    ])('normalizes %s to %s', (input, expected) => {
+      expect(normalizeRateLimitPath(input)).toBe(expected);
+    });
+
+    it.each([
+      ['POST', '/posts/', 'api:content:create:account'],
+      ['POST', '/Posts', 'api:content:create:account'],
+      ['POST', '/POSTS/', 'api:content:create:cooldown'],
+      ['POST', '/posts/p-1/comments/', 'api:content:create:account'],
+      ['POST', '/Posts/p-1/Comments/', 'api:content:create:account'],
+      ['POST', '/media/', 'api:media:upload:account'],
+      ['POST', '/Media', 'api:media:upload:account'],
+      ['PUT', '/Users/Me/Avatar/', 'api:media:upload:account'],
+      ['PUT', '/Communities/Garden/Icon/', 'api:media:upload:account'],
+      ['PUT', '/communities/garden/BANNER/', 'api:media:upload:account'],
+      ['DELETE', '/users/me/', 'account:delete:account'],
+      ['DELETE', '/Users/Me', 'account:delete:account'],
+      ['POST', '/reports/', 'report:create:account'],
+      ['POST', '/Reports', 'report:create:account'],
+      ['GET', '/search/', 'api:search:ip'],
+      ['GET', '/Search', 'api:search:ip'],
+      ['POST', '/users/alice/follow/', 'api:follow:account'],
+      ['POST', '/Users/Alice/Follow', 'api:follow:account'],
+      ['POST', '/appeals/', 'api:appeal:account'],
+      ['POST', '/Appeals', 'api:appeal:account'],
+      ['GET', '/auth/username-available/', 'auth:username-available:ip'],
+      ['GET', '/Auth/Username-Available', 'auth:username-available:ip'],
+      [
+        'GET',
+        '/communities/name-available/',
+        'api:community-name-available:account',
+      ],
+      [
+        'GET',
+        '/Communities/Name-Available',
+        'api:community-name-available:account',
+      ],
+      ['GET', '/users/autocomplete/', 'api:autocomplete:account'],
+      ['GET', '/Users/Autocomplete', 'api:autocomplete:account'],
+    ])(
+      'maps %s %s to dedicated bucket %s',
+      async (method, reqPath, expectedScope) => {
+        const hmac = (scope: string, value: string) =>
+          createHmac(
+            'sha256',
+            process.env.RATE_LIMIT_HASH_SECRET ??
+              process.env.MYSQL_PASSWORD ??
+              'community-local-rate-limit-secret',
+          )
+            .update(scope)
+            .update('\0')
+            .update(value)
+            .digest('hex');
+
+        await service.enforceApiRequest(
+          '192.0.2.10',
+          method,
+          reqPath,
+          'account-1',
+        );
+
+        const keys = calls
+          .filter((call) => call.sql.startsWith('INSERT INTO auth_rate_limits'))
+          .map((call) => call.values[0]);
+        const value = expectedScope.endsWith(':ip')
+          ? '192.0.2.10'
+          : 'account-1';
+        expect(keys).toContain(hmac(expectedScope, value));
+      },
+    );
+
+    it.each([
+      ['POST', '/media/'],
+      ['POST', '/Media'],
+      ['PUT', '/Users/Me/Avatar/'],
+      ['PUT', '/Communities/Garden/Icon/'],
+      ['PUT', '/communities/garden/BANNER/'],
+    ])('treats %s %s as a media upload', (method, reqPath) => {
+      expect(isMediaUpload(method, reqPath)).toBe(true);
+    });
+  });
 });

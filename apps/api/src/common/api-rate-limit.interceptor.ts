@@ -8,7 +8,10 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { Observable } from 'rxjs';
-import { AuthRateLimitService } from '../auth/auth-rate-limit.service';
+import {
+  AuthRateLimitService,
+  normalizeRateLimitPath,
+} from '../auth/auth-rate-limit.service';
 
 interface RateLimitedRequest extends Request {
   user?: { id: string };
@@ -33,7 +36,7 @@ export class ApiRateLimitInterceptor implements NestInterceptor {
     const request = http.getRequest<RateLimitedRequest>();
     const response = http.getResponse<Response>();
     const method = request.method.toUpperCase();
-    const path = request.path;
+    const path = normalizeRateLimitPath(request.path);
 
     if (method === 'GET' && RATE_LIMIT_EXEMPT_PATHS.has(path)) {
       return next.handle();
