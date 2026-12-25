@@ -170,13 +170,19 @@ integration('report targets (MySQL)', () => {
 
     it.each([
       ['post', 'p-removed'],
-      ['post', 'p-in-deleted'],
       ['comment', 'm-removed'],
       ['community', 'deleted-one'],
       ['community', 'suspended-one'],
     ] as const)('accepts the hidden %s %s', async (type, target) => {
       await expect(report(type, target)).resolves.toMatchObject({
         status: 'open',
+      });
+    });
+
+    it('answers a post in a deleted community with 404', async () => {
+      // Unreadable communities return 404 via readableCommunitySql (#153).
+      await expect(report('post', 'p-in-deleted')).rejects.toMatchObject({
+        status: 404,
       });
     });
 

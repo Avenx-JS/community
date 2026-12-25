@@ -243,6 +243,33 @@ describe('API rate limits (e2e)', () => {
     await deleteAs('token-b').expect(204);
   });
 
+  it('enforces authenticated creation limits across trailing-slash and case variants', async () => {
+    await request(app.getHttpServer())
+      .post('/posts')
+      .set('Authorization', 'token-a')
+      .send({ title: 'First' })
+      .expect(201, { author_id: 'account-a' });
+
+    for (const variant of ['/posts/', '/Posts', '/POSTS/']) {
+      const limited = await request(app.getHttpServer())
+        .post(variant)
+        .set('Authorization', 'token-a')
+        .send({ title: 'Bypass attempt' })
+        .expect(429);
+      expect(limited.headers['retry-after']).toBeDefined();
+    }
+  });
+
+  it('limits account deletion across trailing-slash and case variants', async () => {
+    const deleteAs = (path: string, token: string) =>
+      request(app.getHttpServer()).delete(path).set('Authorization', token);
+
+    await deleteAs('/users/me', 'token-a').expect(204);
+    await deleteAs('/users/me/', 'token-a').expect(204);
+    await deleteAs('/Users/Me/', 'token-a').expect(429);
+    await deleteAs('/users/me/', 'token-b').expect(204);
+  });
+
   it('applies body-size limits and returns protected error headers', async () => {
     const response = await request(app.getHttpServer())
       .post('/posts')
