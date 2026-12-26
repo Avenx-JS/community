@@ -671,8 +671,11 @@ export class AuthService {
       if (result.affectedRows !== 1) {
         throw new ConflictException('The password was changed concurrently');
       }
-      // Void any pending email change atomically with the password change so a
-      // stolen session cannot finish taking over the account afterwards.
+      // Void outstanding reset tokens and any pending email change atomically
+      // with the password change so neither can take over the account.
+      await connection.execute<ResultSetHeader>(INVALIDATE_RESET_TOKENS_SQL, [
+        userId,
+      ]);
       await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
         userId,
       ]);

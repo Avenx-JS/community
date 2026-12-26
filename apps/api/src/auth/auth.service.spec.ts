@@ -710,6 +710,9 @@ describe('AuthService.changePassword', () => {
             [],
           ]);
         }
+        if (sql === INVALIDATE_RESET_TOKENS_SQL) {
+          return Promise.resolve([{ affectedRows: 0 }, []]);
+        }
         if (sql === DELETE_EMAIL_CHANGE_SQL) {
           return Promise.resolve([{ affectedRows: 0 }, []]);
         }
@@ -766,12 +769,17 @@ describe('AuthService.changePassword', () => {
       'begin',
       'lock',
       CHANGE_PASSWORD_SQL,
+      INVALIDATE_RESET_TOKENS_SQL,
       DELETE_EMAIL_CHANGE_SQL,
       'commit',
       'release',
       'logoutAll',
     ]);
     expect(calls[2]).toEqual({
+      sql: INVALIDATE_RESET_TOKENS_SQL,
+      values: [USER_ID],
+    });
+    expect(calls[3]).toEqual({
       sql: DELETE_EMAIL_CHANGE_SQL,
       values: [USER_ID],
     });

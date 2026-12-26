@@ -1514,6 +1514,31 @@ describe('Auth endpoints (e2e)', () => {
       await login(NEXT, 200);
     });
 
+    it('invalidates outstanding password-reset tokens when the password changes', async () => {
+      const { accessToken } = await register();
+      await request(app.getHttpServer())
+        .post('/auth/password/forgot')
+        .send({ email: 'changing_user@example.com' })
+        .expect(200);
+      for (let turn = 0; turn < 10; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const token = /[A-Za-z0-9_-]{43}/.exec(sentEmails.at(-1)!.text)![0];
+
+      await change(
+        accessToken,
+        { current_password: CURRENT, new_password: NEXT },
+        204,
+      );
+
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ token, new_password: 'hijacked-horse-battery' })
+        .expect(400);
+      expect(resetTokens.every((row) => row.used_at !== null)).toBe(true);
+      await login(NEXT, 200);
+    });
+
     it('returns 401 for a wrong current password and writes nothing', async () => {
       const { accessToken } = await register();
       const previousHash = users[0].password_hash;
