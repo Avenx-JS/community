@@ -1983,7 +1983,9 @@ Only registered redirect URIs are accepted, matched exactly
 the schemes of editors built on VS Code. A code is stored only as a hash
 (`auth_app_codes`, migration 051), lives 5 minutes and works once: any failed
 exchange, a wrong verifier included, uses it up, and every failure returns the
-same `400`. `POST /auth/app-authorizations` is limited per account
+same `400`. `POST /auth/logout-all`, password change, and password reset
+delete any unused codes for the account inside their transactions.
+`POST /auth/app-authorizations` is limited per account
 (`AUTH_APP_AUTHORIZE_ACCOUNT_*`, 10 an hour), `POST /auth/app-token` per IP
 (`AUTH_APP_TOKEN_IP_*`, 30 an hour). The page is
 `apps/web/src/app/features/authorize`.

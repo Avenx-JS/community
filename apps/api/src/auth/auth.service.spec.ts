@@ -22,6 +22,7 @@ import {
   AuthService,
   CHANGE_PASSWORD_SQL,
   CONSUME_RESET_TOKEN_SQL,
+  DELETE_APP_CODES_SQL,
   DELETE_EMAIL_CHANGE_SQL,
   INSERT_RESET_TOKEN_SQL,
   INVALID_RESET_TOKEN_MESSAGE,
@@ -535,11 +536,12 @@ describe('AuthService', () => {
     expect(transactions.rollbacks).toBe(1);
   });
 
-  it('revokes all access and refresh credentials and clears pending email changes for the requested account', async () => {
+  it('revokes all access and refresh credentials and clears pending email changes and app codes for the requested account', async () => {
     results.push(
       [[], []],
       [{ affectedRows: 2 }, []],
       [{ affectedRows: 2 }, []],
+      [{ affectedRows: 1 }, []],
       [{ affectedRows: 1 }, []],
     );
 
@@ -550,6 +552,10 @@ describe('AuthService', () => {
     expect(calls[2].sql).toContain('UPDATE auth_refresh_tokens');
     expect(calls[3]).toEqual({
       sql: DELETE_EMAIL_CHANGE_SQL,
+      values: ['user-id'],
+    });
+    expect(calls[4]).toEqual({
+      sql: DELETE_APP_CODES_SQL,
       values: ['user-id'],
     });
     expect(transactions.commits).toBe(1);
@@ -713,6 +719,9 @@ describe('AuthService.changePassword', () => {
         if (sql === DELETE_EMAIL_CHANGE_SQL) {
           return Promise.resolve([{ affectedRows: 0 }, []]);
         }
+        if (sql === DELETE_APP_CODES_SQL) {
+          return Promise.resolve([{ affectedRows: 0 }, []]);
+        }
         return Promise.reject(new Error(`Unexpected SQL: ${sql}`));
       },
       beginTransaction: () => {
@@ -767,12 +776,17 @@ describe('AuthService.changePassword', () => {
       'lock',
       CHANGE_PASSWORD_SQL,
       DELETE_EMAIL_CHANGE_SQL,
+      DELETE_APP_CODES_SQL,
       'commit',
       'release',
       'logoutAll',
     ]);
     expect(calls[2]).toEqual({
       sql: DELETE_EMAIL_CHANGE_SQL,
+      values: [USER_ID],
+    });
+    expect(calls[3]).toEqual({
+      sql: DELETE_APP_CODES_SQL,
       values: [USER_ID],
     });
     expect(logoutAll).toHaveBeenCalledWith(USER_ID);
@@ -994,6 +1008,8 @@ describe('AuthService password reset', () => {
           return answer({ affectedRows: 1 });
         }
         case DELETE_EMAIL_CHANGE_SQL:
+          return answer({ affectedRows: 0 });
+        case DELETE_APP_CODES_SQL:
           return answer({ affectedRows: 0 });
         default:
           return Promise.reject(new Error(`Unexpected SQL: ${sql}`));
@@ -1223,6 +1239,7 @@ describe('AuthService password reset', () => {
         CONSUME_RESET_TOKEN_SQL,
         INVALIDATE_RESET_TOKENS_SQL,
         DELETE_EMAIL_CHANGE_SQL,
+        DELETE_APP_CODES_SQL,
         'commit',
         'release',
         'logoutAll',

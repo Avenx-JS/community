@@ -111,6 +111,8 @@ export const CONSUME_RESET_TOKEN_SQL =
   'UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ? AND used_at IS NULL';
 export const DELETE_EMAIL_CHANGE_SQL =
   'DELETE FROM email_changes WHERE user_id = ?';
+export const DELETE_APP_CODES_SQL =
+  'DELETE FROM auth_app_codes WHERE user_id = ?';
 
 // One message for unknown, used and expired alike: telling them apart would
 // tell an attacker which guesses are close.
@@ -599,6 +601,9 @@ export class AuthService {
       await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
         userId,
       ]);
+      // Void outstanding app sign-in (PKCE) codes so a revoked session cannot
+      // mint a fresh session after logout-all.
+      await connection.execute<ResultSetHeader>(DELETE_APP_CODES_SQL, [userId]);
       await connection.commit();
       transactionStarted = false;
       this.announceSessionsChanged(userId);
@@ -676,6 +681,9 @@ export class AuthService {
       await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
         userId,
       ]);
+      // Void outstanding app sign-in (PKCE) codes atomically with the password
+      // change so a code minted before remediation cannot open a new session.
+      await connection.execute<ResultSetHeader>(DELETE_APP_CODES_SQL, [userId]);
 
       await connection.commit();
       transactionStarted = false;
@@ -866,6 +874,9 @@ export class AuthService {
       await connection.execute<ResultSetHeader>(DELETE_EMAIL_CHANGE_SQL, [
         userId,
       ]);
+      // Void outstanding app sign-in (PKCE) codes atomically with the password
+      // reset so a code minted before remediation cannot open a new session.
+      await connection.execute<ResultSetHeader>(DELETE_APP_CODES_SQL, [userId]);
 
       await connection.commit();
       transactionStarted = false;
