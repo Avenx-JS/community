@@ -793,7 +793,7 @@ describe('AuthService.changePassword', () => {
       sql: DELETE_EMAIL_CHANGE_SQL,
       values: [USER_ID],
     });
-    expect(calls[3]).toEqual({
+    expect(calls[4]).toEqual({
       sql: DELETE_APP_CODES_SQL,
       values: [USER_ID],
     });
