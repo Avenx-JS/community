@@ -17,6 +17,7 @@ import { AuthRateLimitService } from '../src/auth/auth-rate-limit.service';
 import {
   CHANGE_PASSWORD_SQL,
   CONSUME_RESET_TOKEN_SQL,
+  DELETE_APP_CODES_SQL,
   hashOpaqueToken,
   INSERT_RESET_TOKEN_SQL,
   INVALIDATE_RESET_TOKENS_SQL,
@@ -314,6 +315,8 @@ describe('Account settings (e2e)', () => {
         case DELETE_EMAIL_CHANGE_SQL:
           changes = changes.filter((c) => c.user_id !== v[0]);
           return [{ affectedRows: 1 }, []];
+        case DELETE_APP_CODES_SQL:
+          return [{ affectedRows: 0 }, []];
         case USER_PREFERENCES_SQL: {
           const row = preferences.get(v[0]);
           return [

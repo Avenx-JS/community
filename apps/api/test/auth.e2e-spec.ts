@@ -16,8 +16,15 @@ import { verify as argon2Verify } from 'argon2';
 import { createHash, randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { PASSWORD_FORGOT_MESSAGE } from '../src/auth/auth.controller';
 import {
+  INSERT_APP_CODE_SQL,
+  LOCK_APP_CODE_SQL,
+  USE_APP_CODE_SQL,
+  s256,
+} from '../src/auth/app-authorization.service';
+import {
   CHANGE_PASSWORD_SQL,
   CONSUME_RESET_TOKEN_SQL,
+  DELETE_APP_CODES_SQL,
   INSERT_RESET_TOKEN_SQL,
   INVALID_RESET_TOKEN_MESSAGE,
   INVALIDATE_RESET_TOKENS_SQL,
@@ -108,12 +115,23 @@ interface TestResetToken {
   used_at: Date | null;
 }
 
+interface TestAppCode {
+  code_hash: string;
+  user_id: string;
+  client_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  used_at: Date | null;
+  expires_at: Date;
+}
+
 const FORGOT_IP_MAX = 8;
 const RESET_IP_MAX = 12;
 
 describe('Auth endpoints (e2e)', () => {
   let app: INestApplication<App>;
   let resetTokens: TestResetToken[];
+  let appCodes: TestAppCode[];
   let sentEmails: OutboundMessage[];
   let failEmail: Error | null;
   let previousForgotIpMax: string | undefined;
@@ -154,6 +172,7 @@ describe('Auth endpoints (e2e)', () => {
     process.env.AUTH_PASSWORD_FORGOT_IP_MAX = String(FORGOT_IP_MAX);
     process.env.AUTH_PASSWORD_RESET_IP_MAX = String(RESET_IP_MAX);
     resetTokens = [];
+    appCodes = [];
     sentEmails = [];
     failEmail = null;
     process.env.AUTH_LOGIN_IP_MAX = '2';
@@ -318,6 +337,26 @@ describe('Auth endpoints (e2e)', () => {
             : [],
           [],
         ]);
+      }
+      if (sql === INSERT_APP_CODE_SQL) {
+        const [
+          codeHash,
+          userId,
+          clientId,
+          redirectUri,
+          codeChallenge,
+          ttlSeconds,
+        ] = values as [string, string, string, string, string, number];
+        appCodes.push({
+          code_hash: codeHash,
+          user_id: userId,
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          code_challenge: codeChallenge,
+          used_at: null,
+          expires_at: new Date(Date.now() + ttlSeconds * 1000),
+        });
+        return Promise.resolve([{ affectedRows: 1 }, []]);
       }
       if (sql.startsWith('SELECT session_id, user_id FROM auth_sessions')) {
         const [tokenHash] = values as [string];
@@ -548,6 +587,37 @@ describe('Auth endpoints (e2e)', () => {
           deleted_at: new Date(),
         });
         return Promise.resolve([{ affectedRows: 1 }, []]);
+      }
+      if (sql === LOCK_APP_CODE_SQL) {
+        const [codeHash] = values as [string];
+        return Promise.resolve([
+          appCodes
+            .filter((row) => row.code_hash === codeHash)
+            .map((row) => ({
+              ...row,
+              expired: row.expires_at.getTime() <= Date.now() ? 1 : 0,
+            })),
+          [],
+        ]);
+      }
+      if (sql === USE_APP_CODE_SQL) {
+        const [codeHash] = values as [string];
+        const row = appCodes.find(
+          (entry) => entry.code_hash === codeHash && entry.used_at === null,
+        );
+        if (row) {
+          row.used_at = new Date();
+        }
+        return Promise.resolve([{ affectedRows: row ? 1 : 0 }, []]);
+      }
+      if (sql === DELETE_APP_CODES_SQL) {
+        const [userId] = values as [string];
+        const before = appCodes.length;
+        appCodes = appCodes.filter((row) => row.user_id !== userId);
+        return Promise.resolve([
+          { affectedRows: before - appCodes.length },
+          [],
+        ]);
       }
       if ((DELETE_PRIVATE_STATE_SQL as readonly string[]).includes(sql)) {
         if (sql.includes('password_reset_tokens')) {
@@ -2007,6 +2077,90 @@ describe('Auth endpoints (e2e)', () => {
         const limited = await reset('s'.repeat(43)).expect(429);
         expect(limited.headers['retry-after']).toMatch(/^\d+$/);
       });
+    });
+  });
+
+  describe('app authorization code invalidation', () => {
+    const PASSWORD = 'correct-horse-battery';
+    const NEXT_PASSWORD = 'brand-new-horse-battery';
+    const VERIFIER = 'v'.repeat(64);
+    const CHALLENGE = s256(VERIFIER);
+    const REDIRECT = 'vscode://avenx-js.avenx/auth';
+    const server = () => request(app.getHttpServer());
+
+    const registerAndMint = async () => {
+      const reg = await server()
+        .post('/auth/register')
+        .send({
+          username: 'pkce_user',
+          email: 'pkce@example.com',
+          password: PASSWORD,
+        })
+        .expect(201);
+      const { accessToken } = reg.body as { accessToken: string };
+      const auth = await server()
+        .post('/auth/app-authorizations')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          client_id: 'avenx-vscode',
+          redirect_uri: REDIRECT,
+          code_challenge: CHALLENGE,
+          code_challenge_method: 'S256',
+        })
+        .expect(201);
+      const { code } = auth.body as { code: string };
+      return { accessToken, code };
+    };
+
+    const exchange = (code: string) =>
+      server().post('/auth/app-token').send({
+        client_id: 'avenx-vscode',
+        redirect_uri: REDIRECT,
+        code,
+        code_verifier: VERIFIER,
+      });
+
+    it('rejects a previously issued app code after logout-all', async () => {
+      const { accessToken, code } = await registerAndMint();
+      await server()
+        .post('/auth/logout-all')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(204);
+
+      await exchange(code).expect(400);
+      expect(appCodes).toHaveLength(0);
+    });
+
+    it('rejects a previously issued app code after password change', async () => {
+      const { accessToken, code } = await registerAndMint();
+      await server()
+        .post('/auth/password/change')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ current_password: PASSWORD, new_password: NEXT_PASSWORD })
+        .expect(204);
+
+      await exchange(code).expect(400);
+      expect(appCodes).toHaveLength(0);
+    });
+
+    it('rejects a previously issued app code after password reset', async () => {
+      const { code } = await registerAndMint();
+      await server()
+        .post('/auth/password/forgot')
+        .send({ email: 'pkce@example.com' })
+        .expect(200);
+      for (let turn = 0; turn < 10; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const resetToken = /[A-Za-z0-9_-]{43}/.exec(sentEmails.at(-1)!.text)![0];
+
+      await server()
+        .post('/auth/password/reset')
+        .send({ token: resetToken, new_password: NEXT_PASSWORD })
+        .expect(204);
+
+      await exchange(code).expect(400);
+      expect(appCodes).toHaveLength(0);
     });
   });
 });
