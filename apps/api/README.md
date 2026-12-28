@@ -2021,7 +2021,8 @@ The change runs in one transaction. It reads the user row with
 `SELECT … FOR UPDATE`, verifies `current_password` with the same check as
 login, writes a new Argon2id hash with
 `UPDATE … WHERE id = ? AND password_hash = ?` (binding the hash that was
-verified), and deletes any pending `email_changes` row for the account.
+verified), invalidates any unused password-reset tokens, and deletes any
+pending `email_changes` row for the account.
 Concurrent changes therefore serialise: exactly one succeeds, and
 the other gets `401` (it verified against the new hash) or `409` (the
 compare-and-set matched no row). The account never ends up with a password
