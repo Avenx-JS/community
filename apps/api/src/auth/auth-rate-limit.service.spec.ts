@@ -122,6 +122,71 @@ describe('AuthRateLimitService', () => {
     ).toBeGreaterThan(0);
   });
 
+  describe('login limits by network', () => {
+    let loginService: AuthRateLimitService;
+
+    // The defaults: 10 per address and identifier, 20 per address.
+    const exhaustAccount = async (ip: string) => {
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await expect(
+          loginService.enforceLogin(ip, 'victim@example.com'),
+        ).resolves.toBeNull();
+      }
+    };
+
+    beforeEach(() => {
+      loginService = new AuthRateLimitService(
+        {} as Pool,
+        new MemoryRateLimiterStore(),
+      );
+    });
+
+    it('shares the identifier limit within an IPv6 /64', async () => {
+      await exhaustAccount('2001:db8:1:2::1');
+      expect(
+        await loginService.enforceLogin(
+          '2001:db8:1:2:aaaa:bbbb:cccc:dddd',
+          'victim@example.com',
+        ),
+      ).toBeGreaterThan(0);
+    });
+
+    it('shares the per-IP limit within an IPv6 /64', async () => {
+      for (let index = 1; index <= 20; index += 1) {
+        await expect(
+          loginService.enforceLogin(
+            `2001:db8:1:2::${index}`,
+            `user-${index}@example.com`,
+          ),
+        ).resolves.toBeNull();
+      }
+      expect(
+        await loginService.enforceLogin(
+          '2001:db8:1:2::ffff',
+          'user-21@example.com',
+        ),
+      ).toBeGreaterThan(0);
+    });
+
+    it('does not share limits between different IPv6 /64 networks', async () => {
+      await exhaustAccount('2001:db8:1:2::1');
+      await expect(
+        loginService.enforceLogin('2001:db8:1:3::1', 'victim@example.com'),
+      ).resolves.toBeNull();
+    });
+
+    it('does not share limits between IPv4-mapped addresses', async () => {
+      await exhaustAccount('::ffff:198.51.100.10');
+      await expect(
+        loginService.enforceLogin('::ffff:198.51.100.11', 'victim@example.com'),
+      ).resolves.toBeNull();
+      // The same client, reported without the mapping.
+      expect(
+        await loginService.enforceLogin('198.51.100.10', 'victim@example.com'),
+      ).toBeGreaterThan(0);
+    });
+  });
+
   it('applies IP and normalized account signals to registration and refresh', async () => {
     await service.enforceRegistration(
       '192.0.2.10',

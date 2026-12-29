@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { readPositiveInteger } from '../common/read-positive-integer';
 import { MYSQL_POOL } from './auth.service';
+import { rateLimitAddress } from './client-origin';
 import { RateLimiterStore } from '../redis/redis.types';
 
 export interface RateLimitSignal {
@@ -180,14 +181,16 @@ export class AuthRateLimitService {
   }
 
   // Scope the identifier bucket to the caller's IP so failed attempts from
-  // other addresses cannot lock out a legitimate login from a clean IP.
+  // other addresses cannot lock out a legitimate login from a clean IP. An
+  // IPv6 client counts as its /64, or it could change address to keep guessing.
   async enforceLogin(ip: string, identifier: string): Promise<number | null> {
     const account = identifier.trim().toLowerCase();
+    const address = rateLimitAddress(ip);
     return this.enforceSignals([
-      this.signal('login:ip', ip, this.config.loginIp),
+      this.signal('login:ip', address, this.config.loginIp),
       this.signal(
         'login:ip-account',
-        `${ip}\0${account}`,
+        `${address}\0${account}`,
         this.config.loginAccount,
       ),
     ]);

@@ -1,5 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
-import { clientOrigin, ipPrefix, userAgent } from './client-origin';
+import {
+  clientOrigin,
+  ipPrefix,
+  rateLimitAddress,
+  userAgent,
+} from './client-origin';
 
 describe('ipPrefix', () => {
   it.each([
@@ -23,6 +28,21 @@ describe('ipPrefix', () => {
   it('never contains the host part', () => {
     expect(ipPrefix('192.0.2.123')).not.toContain('123');
     expect(ipPrefix('2001:db8:1:2:3:4:5:6')).not.toMatch(/:2:3|:4:5/);
+  });
+});
+
+describe('rateLimitAddress', () => {
+  it.each([
+    ['203.0.113.77', '203.0.113.77'],
+    ['::ffff:198.51.100.9', '198.51.100.9'],
+    ['::FFFF:198.51.100.9', '198.51.100.9'],
+    ['2001:db8:85a3:8d3:1319:8a2e:370:7348', '2001:db8:85a3:8d3::/64'],
+    ['2001:0DB8:85A3:08D3::1', '2001:db8:85a3:8d3::/64'],
+    ['2001:db8::1', '2001:db8:0:0::/64'],
+    ['::1', '0:0:0:0::/64'],
+    ['unknown', 'unknown'],
+  ])('counts %s as %s', (ip, address) => {
+    expect(rateLimitAddress(ip)).toBe(address);
   });
 });
 
