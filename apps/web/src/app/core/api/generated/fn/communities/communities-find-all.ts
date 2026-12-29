@@ -10,6 +10,11 @@ import { RequestBuilder } from '../../request-builder';
 import { CommunityListResponse } from '../../models/community-list-response';
 
 export interface CommunitiesFindAll$Params {
+
+/**
+ * new: newest first. name: alphabetical. members: most members first, private communities last.
+ */
+  sort?: 'new' | 'name' | 'members';
   page?: number;
   limit?: number;
   search?: string;
@@ -18,6 +23,7 @@ export interface CommunitiesFindAll$Params {
 export function communitiesFindAll(http: HttpClient, rootUrl: string, params?: CommunitiesFindAll$Params, context?: HttpContext): Observable<StrictHttpResponse<CommunityListResponse>> {
   const rb = new RequestBuilder(rootUrl, communitiesFindAll.PATH, 'get');
   if (params) {
+    rb.query('sort', params.sort, {});
     rb.query('page', params.page, {});
     rb.query('limit', params.limit, {});
     rb.query('search', params.search, {});

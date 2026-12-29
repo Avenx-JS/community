@@ -55,7 +55,9 @@ import { Comments } from './comments';
       @let post = this.post.value();
       <article class="stack" aria-label="Post">
         <p class="where">
-          <span class="community">{{ post.community_name }}</span>
+          <a class="community" [routerLink]="['/communities', post.community_name]">{{
+            post.community_name
+          }}</a>
           <span aria-hidden="true"> · </span>
           <app-byline
             [author]="post.author_username"
@@ -136,6 +138,7 @@ import { Comments } from './comments';
       font-size: var(--text-sm);
     }
     .community {
+      color: inherit;
       font-weight: var(--weight-medium);
     }
     .notice {

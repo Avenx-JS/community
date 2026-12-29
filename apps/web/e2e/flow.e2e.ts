@@ -2,6 +2,8 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   AUTHOR,
   COMMENT_TEXT,
+  COMMUNITY,
+  NEW_COMMUNITY,
   NEWCOMER,
   PASSWORD,
   POST_TEXT,
@@ -139,4 +141,46 @@ test('an empty feed leads to the public posts', async ({ page }) => {
   await page.getByRole('link', { name: 'Show all public posts' }).click();
   await expect(page).toHaveURL(/source=public/);
   await expect(page.getByRole('link', { name: POST_TITLE })).toBeVisible();
+});
+
+test('a newcomer finds a community, joins it and has its posts in the feed', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Communities', exact: true }).click();
+  await page.getByRole('searchbox').fill(COMMUNITY);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page).toHaveURL(/search=/);
+  await page.getByRole('main').getByRole('link', { name: COMMUNITY }).click();
+  await expect(page.getByRole('heading', { level: 1, name: COMMUNITY })).toBeVisible();
+  await expect(page.getByRole('link', { name: POST_TITLE })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sign in to join' }).click();
+  await signIn(page, NEWCOMER);
+  await expect(page).toHaveURL(new RegExp(`/communities/${COMMUNITY}$`));
+  await page.getByRole('button', { name: 'Join' }).click();
+  await page
+    .getByRole('dialog', { name: /^Rules of/ })
+    .getByRole('button', { name: 'Accept the rules' })
+    .click();
+  await expect(page.getByText('You are a member.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Leave' })).toBeVisible();
+  await page.goto('/?source=subscriptions');
+  await expect(page.getByRole('heading', { level: 1, name: 'Your feed' })).toBeVisible();
+  await expect(page.getByRole('link', { name: POST_TITLE })).toBeVisible();
+});
+
+test('a reader creates a community', async ({ page }) => {
+  await page.goto('/communities');
+  await page.getByRole('link', { name: 'Create a community' }).click();
+  await signIn(page);
+  await page.getByLabel('Name', { exact: true }).fill(NEW_COMMUNITY);
+  await expect(page.getByText(`${NEW_COMMUNITY} is available.`)).toBeVisible();
+  await page.getByLabel('Description (optional)').fill('Plants without a garden.');
+  await page.getByRole('button', { name: 'Create community' }).click();
+
+  await expect(page).toHaveURL(`/communities/${NEW_COMMUNITY}`);
+  await expect(page.getByRole('heading', { level: 1, name: NEW_COMMUNITY })).toBeVisible();
+  await expect(page.getByText('Plants without a garden.')).toBeVisible();
+  await expect(page.getByText('You created this community.')).toBeVisible();
 });

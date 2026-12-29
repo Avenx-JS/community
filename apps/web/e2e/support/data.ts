@@ -9,6 +9,9 @@ export const READER = { username: 'e2e_reader', email: 'e2e_reader@example.com' 
 /** Subscribed to nothing. */
 export const NEWCOMER = { username: 'e2e_newcomer', email: 'e2e_newcomer@example.com' };
 
+/** Created during the tests. */
+export const NEW_COMMUNITY = 'e2e_balcony';
+
 export const COMMUNITY = 'e2e_garden';
 /** Published after READER joined, so that they have not accepted it. */
 export const RULE = 'Only talk about plants';

@@ -145,6 +145,35 @@ integration('community routes over HTTP (MySQL)', () => {
     expect(stats.body).toMatchObject({ member_count: 1, post_count: 1 });
   });
 
+  it.each([
+    // 'private_one' has a member and 'public_one' has none.
+    ['members', ['public_one', 'private_one']],
+    ['name', ['private_one', 'public_one']],
+  ])('lists communities sorted by %s', async (sort, names) => {
+    const response = await get(`/communities?sort=${sort}`).expect(200);
+    const { items } = response.body as { items: { name: string }[] };
+    expect(items.map(({ name }) => name)).toEqual(names);
+  });
+
+  it('refuses an unknown order', async () => {
+    await get('/communities?sort=size').expect(400);
+  });
+
+  it('puts the community with more members first', async () => {
+    await connection.query(`
+      INSERT INTO communities (id, creator_id, name, created_at)
+        VALUES ('c-large', 'owner', 'large_one', '2020-01-01 00:00:00');
+      INSERT INTO community_subscriptions (user_id, community_id)
+        VALUES ('owner', 'c-large')`);
+    const response = await get('/communities?sort=members').expect(200);
+    const { items } = response.body as { items: { name: string }[] };
+    expect(items.map(({ name }) => name)).toEqual([
+      'large_one',
+      'public_one',
+      'private_one',
+    ]);
+  });
+
   describe.each(['posts', 'stats'])('/communities/:name/%s', (route) => {
     it.each([undefined, 'outsider'])(
       'answers 403 for a private community to a non-member (viewer: %s)',

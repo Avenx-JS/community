@@ -6,6 +6,15 @@ export interface Choice {
   readonly value: string;
 }
 
+/** The choice in a query parameter. Anything unknown counts as the default. */
+export function pick<T extends readonly Choice[]>(
+  choices: T,
+  value: string | undefined,
+  fallback: T[number]['value'],
+): T[number]['value'] {
+  return choices.find((choice) => choice.value === value)?.value ?? fallback;
+}
+
 /**
  * A row of links that each set one query parameter of the current page, such
  * as the order of a list. Links rather than buttons: the choice is in the URL,
@@ -33,6 +42,9 @@ export interface Choice {
     </nav>
   `,
   styles: `
+    :host {
+      display: block;
+    }
     nav {
       display: flex;
       flex-wrap: wrap;

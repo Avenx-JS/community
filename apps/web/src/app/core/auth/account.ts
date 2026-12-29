@@ -47,6 +47,11 @@ export class Account {
     });
   }
 
+  /** After creating a community. */
+  createdCommunity(): void {
+    this.moderatesState.set(true);
+  }
+
   private async load<T>(
     user: AuthUserResponse,
     request: Promise<T>,
