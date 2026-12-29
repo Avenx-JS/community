@@ -209,6 +209,10 @@ describe('NotificationsService', () => {
 
     FakeEventSource.instances[2].emit('end', JSON.stringify({ reason: 'session_ended' }));
     expect(service.streamStatus()).toBe('off');
+    // Asks the API, whose 401 ends the session in this tab.
+    http
+      .expectOne('/api/notifications/unread-count')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
     vi.advanceTimersByTime(60_000);
     http.expectNone('/api/notifications/stream-tickets');
   });

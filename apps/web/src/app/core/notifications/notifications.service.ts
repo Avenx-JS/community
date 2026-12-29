@@ -304,6 +304,10 @@ export class NotificationsService {
       }
       // Do not loop on 'replaced' (another tab took the slot) or 'session_ended'.
       this.streamStatusState.set('off');
+      if (isStreamEndPayload(payload) && payload.reason === 'session_ended') {
+        // The 401 signs this tab out now, not only on the next action.
+        void this.refreshUnreadCount(expectedEpoch);
+      }
     });
 
     source.addEventListener('error', () => {

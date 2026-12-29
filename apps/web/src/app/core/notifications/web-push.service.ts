@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { DOCUMENT, inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { DOCUMENT, effect, inject, Injectable, PLATFORM_ID, untracked } from '@angular/core';
 import { Api } from '../api/generated/api';
 import { pushSubscriptionsList } from '../api/generated/fn/notifications/push-subscriptions-list';
 import { pushSubscriptionsRegister } from '../api/generated/fn/notifications/push-subscriptions-register';
@@ -85,6 +85,18 @@ export class WebPushService {
 
   /** Used while storage is blocked, until the page is reloaded. */
   private ownerInMemory: SubscriptionOwner | null = null;
+
+  constructor() {
+    effect(() => {
+      const user = this.session.user();
+      // After a failed restore, such as without a network, the session may
+      // still exist.
+      const known = this.session.settled() && (user || this.session.restoreError() === null);
+      if (known) {
+        untracked(() => void this.releaseLeftover(user?.id ?? null));
+      }
+    });
+  }
 
   private get view(): (Window & typeof globalThis) | null {
     return this.inBrowser ? (this.document.defaultView ?? null) : null;
@@ -205,6 +217,29 @@ export class WebPushService {
       await this.api.invoke(pushSubscriptionsRemove, { id: own.id }).catch(() => undefined);
     }
     this.rememberOwner(null);
+  }
+
+  /**
+   * Unsubscribes this browser if its subscription outlived the session of its
+   * account: that expired, was ended elsewhere, or someone else has signed in.
+   * The API removes the record once the push service reports it gone.
+   */
+  private async releaseLeftover(userId: string | null): Promise<void> {
+    try {
+      const existing = await this.browserSubscription();
+      if ((this.session.user()?.id ?? null) !== userId) {
+        return; // Changed meanwhile, which has started another run.
+      }
+      const owner = this.recallOwner();
+      if (userId !== null && (!owner || owner.userId === userId)) {
+        return;
+      }
+      if ((await existing?.unsubscribe()) !== false) {
+        this.rememberOwner(null);
+      }
+    } catch {
+      // Tried again on the next page load or change of the session.
+    }
   }
 
   private async browserSubscription(): Promise<PushSubscription | null> {
