@@ -4,6 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { provideApi } from '../core/api/provide-api';
 import { Account } from '../core/auth/account';
 import { Session } from '../core/auth/session';
+import { NotificationsService } from '../core/notifications/notifications.service';
 import { Shell } from './shell';
 
 @Component({ template: '<h1>First</h1>' })
@@ -20,6 +21,7 @@ describe('Shell', () => {
   const moderates = signal(false);
   const isAdmin = signal(false);
   const user = signal<{ id: string; username: string } | null>(null);
+  const unreadCount = signal(0);
   const signOut = vi.fn(() => Promise.resolve());
 
   let page: HTMLElement;
@@ -29,6 +31,7 @@ describe('Shell', () => {
     moderates.set(false);
     isAdmin.set(false);
     user.set(null);
+    unreadCount.set(0);
     signOut.mockClear();
     localStorage.clear();
     delete document.documentElement.dataset['theme'];
@@ -48,6 +51,10 @@ describe('Shell', () => {
         {
           provide: Account,
           useValue: { moderates, isAdmin, profile: () => ({ avatar: avatar() }) },
+        },
+        {
+          provide: NotificationsService,
+          useValue: { unreadCount: unreadCount.asReadonly() },
         },
       ],
     });
@@ -78,6 +85,26 @@ describe('Shell', () => {
     isAdmin.set(true);
     await fixture.whenStable();
     expect(entries()).toEqual(['Home', 'Administration']);
+  });
+
+  it('shows the notifications link and unread count in the header only when signed in', async () => {
+    const { fixture } = await open();
+    expect(page.querySelector('.inbox')).toBeNull();
+    expect(toggle().getAttribute('aria-label')).toBeNull();
+
+    user.set({ id: 'u-1', username: 'sam' });
+    unreadCount.set(1);
+    await fixture.whenStable();
+    const inbox = page.querySelector<HTMLAnchorElement>('.inbox')!;
+    expect(inbox.getAttribute('href')).toBe('/notifications');
+    expect(inbox.getAttribute('aria-label')).toBe('Notifications, 1 unread notification');
+    expect(inbox.querySelector('.count')?.textContent.trim()).toBe('1');
+    expect(toggle().getAttribute('aria-label')).toBe('Menu, 1 unread notification');
+
+    unreadCount.set(120);
+    await fixture.whenStable();
+    expect(inbox.getAttribute('aria-label')).toBe('Notifications, 120 unread notifications');
+    expect(inbox.querySelector('.count')?.textContent.trim()).toBe('99+');
   });
 
   it('marks the entry of the open page', async () => {
