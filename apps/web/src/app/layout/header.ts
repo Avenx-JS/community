@@ -15,6 +15,7 @@ import { Session } from '../core/auth/session';
 import { describeError } from '../core/errors/describe-error';
 import { formatUnreadCount } from '../core/notifications/notification-presentation';
 import { NotificationsService } from '../core/notifications/notifications.service';
+import { WebPushService } from '../core/notifications/web-push.service';
 import { Toasts } from '../core/toasts/toasts';
 import { ErrorDescription, ErrorState } from '../shared/states/error-state';
 import { Avatar } from '../shared/ui/avatar';
@@ -287,6 +288,7 @@ export class Header {
   private readonly account = inject(Account);
   private readonly mediaUrls = inject(MediaUrls);
   private readonly toasts = inject(Toasts);
+  private readonly webPush = inject(WebPushService);
   protected readonly session = inject(Session);
   protected readonly notifications = inject(NotificationsService);
   protected readonly theme = inject(Theme);
@@ -365,6 +367,7 @@ export class Header {
   protected async signOut(): Promise<void> {
     this.error.set(null);
     try {
+      await this.webPush.releaseBrowser();
       await this.session.signOut();
       this.toasts.show('You are signed out.');
     } catch (error) {

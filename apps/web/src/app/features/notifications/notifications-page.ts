@@ -485,12 +485,12 @@ export class NotificationsPage {
     support: 'unsupported',
     permission: 'default',
     subscribed: false,
+    subscriptionId: null,
   });
   protected readonly pushServer = signal<PushSubscriptionListResponse | null>(null);
   protected readonly pushLoading = signal(true);
   protected readonly pushBusy = signal(false);
   protected readonly pushError = signal<ErrorDescription | null>(null);
-  private currentSubscriptionId: string | null = null;
 
   protected readonly entries = computed<readonly InboxEntry[]>(() =>
     this.items().map((item) => ({ item, view: presentNotification(item) })),
@@ -693,7 +693,6 @@ export class NotificationsPage {
         this.pushBrowser.set(await this.webPush.browserState());
         return;
       }
-      this.currentSubscriptionId = saved.id;
       await this.loadPushState();
       this.toasts.show('Browser notifications enabled.');
     } catch (error) {
@@ -710,8 +709,7 @@ export class NotificationsPage {
     this.pushError.set(null);
     this.pushBusy.set(true);
     try {
-      await this.webPush.unsubscribeCurrentBrowser(this.currentSubscriptionId);
-      this.currentSubscriptionId = null;
+      await this.webPush.unsubscribeCurrentBrowser();
       await this.loadPushState();
       this.toasts.show('Browser notifications disabled on this browser.');
     } catch (error) {
@@ -729,8 +727,8 @@ export class NotificationsPage {
     this.pushBusy.set(true);
     try {
       await this.webPush.removeSubscription(id);
-      if (this.currentSubscriptionId === id) {
-        this.currentSubscriptionId = null;
+      if (this.pushBrowser().subscriptionId === id) {
+        this.pushBrowser.update(notSubscribed);
       }
       this.pushServer.update((server) =>
         server ? { ...server, items: server.items.filter((item) => item.id !== id) } : server,
@@ -748,18 +746,21 @@ export class NotificationsPage {
     this.pushError.set(null);
     try {
       const browser = await this.webPush.browserState();
-      this.pushBrowser.set(browser);
-      if (browser.support === 'ready') {
-        this.pushServer.set(await this.webPush.listSubscriptions());
-      } else {
-        this.pushServer.set(null);
-      }
+      const server = browser.support === 'ready' ? await this.webPush.listSubscriptions() : null;
+      // The record may be gone, such as after removing it from another browser.
+      const registered = server?.items.some(({ id }) => id === browser.subscriptionId);
+      this.pushBrowser.set(registered ? browser : notSubscribed(browser));
+      this.pushServer.set(server);
     } catch (error) {
       this.pushError.set(describePushError(error));
     } finally {
       this.pushLoading.set(false);
     }
   }
+}
+
+function notSubscribed(browser: PushBrowserState): PushBrowserState {
+  return { ...browser, subscribed: false, subscriptionId: null };
 }
 
 function describePushError(error: unknown): ErrorDescription {

@@ -5,6 +5,7 @@ import { provideApi } from '../core/api/provide-api';
 import { Account } from '../core/auth/account';
 import { Session } from '../core/auth/session';
 import { NotificationsService } from '../core/notifications/notifications.service';
+import { WebPushService } from '../core/notifications/web-push.service';
 import { Shell } from './shell';
 
 @Component({ template: '<h1>First</h1>' })
@@ -23,6 +24,7 @@ describe('Shell', () => {
   const user = signal<{ id: string; username: string } | null>(null);
   const unreadCount = signal(0);
   const signOut = vi.fn(() => Promise.resolve());
+  const releaseBrowser = vi.fn(() => Promise.resolve());
 
   let page: HTMLElement;
 
@@ -33,6 +35,7 @@ describe('Shell', () => {
     user.set(null);
     unreadCount.set(0);
     signOut.mockClear();
+    releaseBrowser.mockClear();
     localStorage.clear();
     delete document.documentElement.dataset['theme'];
   });
@@ -56,6 +59,7 @@ describe('Shell', () => {
           provide: NotificationsService,
           useValue: { unreadCount: unreadCount.asReadonly() },
         },
+        { provide: WebPushService, useValue: { releaseBrowser } },
       ],
     });
     const fixture = TestBed.createComponent(Shell);
@@ -198,6 +202,22 @@ describe('Shell', () => {
     document.documentElement.dataset['theme'] = 'dark';
     await open();
     expect(page.querySelector('select')!.value).toBe('dark');
+  });
+
+  it('turns off browser notifications before the session ends', async () => {
+    user.set({ id: 'u-1', username: 'sam' });
+    await open();
+    let released!: () => void;
+    releaseBrowser.mockReturnValueOnce(new Promise<void>((resolve) => (released = resolve)));
+
+    page.querySelector<HTMLButtonElement>('[aria-label=Account] button')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(releaseBrowser).toHaveBeenCalledTimes(1);
+    expect(signOut).not.toHaveBeenCalled();
+
+    released();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(signOut).toHaveBeenCalledTimes(1);
   });
 
   it('confirms signing out, and offers to try again when it fails', async () => {

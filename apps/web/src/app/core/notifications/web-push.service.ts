@@ -9,6 +9,8 @@ import {
   PushSubscriptionListResponse,
   PushSubscriptionResponse,
 } from '../api/generated/models';
+import { Session } from '../auth/session';
+import { failureOf } from '../errors/api-error';
 
 export type PushSupportState = 'unsupported' | 'insecure' | 'ready';
 
@@ -17,10 +19,24 @@ export type PushPermissionState = 'default' | 'granted' | 'denied';
 export interface PushBrowserState {
   readonly support: PushSupportState;
   readonly permission: PushPermissionState;
+  /** Whether this browser has a subscription of the signed-in account. */
   readonly subscribed: boolean;
+  /** The ID of its record at the API; null if not subscribed. */
+  readonly subscriptionId: string | null;
+}
+
+/**
+ * Whose subscription this browser has. The browser does not know the account,
+ * and the API never returns the endpoint, so neither can tell on its own.
+ */
+interface SubscriptionOwner {
+  readonly id: string;
+  readonly userId: string;
+  readonly endpoint: string;
 }
 
 const SERVICE_WORKER_URL = '/push-sw.js';
+const STORAGE_KEY = 'push-subscription';
 
 function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> {
   const padded = value
@@ -63,8 +79,12 @@ function toSubscriptionDto(subscription: PushSubscription): CreatePushSubscripti
 @Injectable({ providedIn: 'root' })
 export class WebPushService {
   private readonly api = inject(Api);
+  private readonly session = inject(Session);
   private readonly document = inject(DOCUMENT);
   private readonly inBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+
+  /** Used while storage is blocked, until the page is reloaded. */
+  private ownerInMemory: SubscriptionOwner | null = null;
 
   private get view(): (Window & typeof globalThis) | null {
     return this.inBrowser ? (this.document.defaultView ?? null) : null;
@@ -88,15 +108,15 @@ export class WebPushService {
     const support = this.supportState();
     const view = this.view;
     if (support !== 'ready' || !view) {
-      return { support, permission: 'default', subscribed: false };
+      return { support, permission: 'default', subscribed: false, subscriptionId: null };
     }
     const permission = view.Notification.permission;
-    const registration = await view.navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
-    const existing = registration ? await registration.pushManager.getSubscription() : null;
+    const own = this.ownedBy(await this.browserSubscription());
     return {
       support,
       permission,
-      subscribed: existing !== null,
+      subscribed: own !== null,
+      subscriptionId: own?.id ?? null,
     };
   }
 
@@ -131,30 +151,101 @@ export class WebPushService {
         applicationServerKey: decodeBase64Url(publicKey),
       }));
 
-    return this.api.invoke(pushSubscriptionsRegister, {
-      body: toSubscriptionDto(subscription),
-    });
+    // Moves the record to this account if the browser was registered under
+    // another one.
+    const body = toSubscriptionDto(subscription);
+    const userId = this.session.user()?.id;
+    const saved = await this.api.invoke(pushSubscriptionsRegister, { body });
+    if (userId) {
+      this.rememberOwner({ id: saved.id, userId, endpoint: body.endpoint });
+    }
+    return saved;
   }
 
   /**
-   * Unsubscribes this browser's PushSubscription and removes the server record
-   * when its ID is known.
+   * Removes the record at the API and unsubscribes this browser. In this order:
+   * if the API cannot be reached, nothing has changed.
    */
-  async unsubscribeCurrentBrowser(knownSubscriptionId: string | null): Promise<void> {
-    const view = this.view;
-    if (this.supportState() === 'ready' && view) {
-      const registration = await view.navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
-      const existing = registration ? await registration.pushManager.getSubscription() : null;
-      if (existing) {
-        await existing.unsubscribe();
+  async unsubscribeCurrentBrowser(): Promise<void> {
+    const existing = await this.browserSubscription();
+    const own = this.ownedBy(existing);
+    if (own) {
+      try {
+        await this.api.invoke(pushSubscriptionsRemove, { id: own.id });
+      } catch (error) {
+        // Removed already, such as from another browser.
+        if (failureOf(error).kind !== 'not-found') {
+          throw error;
+        }
       }
     }
-    if (knownSubscriptionId) {
-      await this.api.invoke(pushSubscriptionsRemove, { id: knownSubscriptionId });
+    await existing?.unsubscribe();
+    this.rememberOwner(null);
+  }
+
+  /** Removes any browser of the account; this one is unsubscribed too. */
+  async removeSubscription(id: string): Promise<void> {
+    if (this.ownedBy(await this.browserSubscription())?.id === id) {
+      return this.unsubscribeCurrentBrowser();
+    }
+    return this.api.invoke(pushSubscriptionsRemove, { id });
+  }
+
+  /**
+   * Call before signing out, while the session is still valid: the next person
+   * at this browser must not get the notifications of this account. Never
+   * rejects, because it must not keep anyone from signing out. One of the two
+   * steps is enough to stop the notifications.
+   */
+  async releaseBrowser(): Promise<void> {
+    const existing = await this.browserSubscription().catch(() => null);
+    const own = this.ownedBy(existing);
+    await existing?.unsubscribe().catch(() => false);
+    if (own) {
+      await this.api.invoke(pushSubscriptionsRemove, { id: own.id }).catch(() => undefined);
+    }
+    this.rememberOwner(null);
+  }
+
+  private async browserSubscription(): Promise<PushSubscription | null> {
+    const view = this.view;
+    if (this.supportState() !== 'ready' || !view) {
+      return null;
+    }
+    const registration = await view.navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
+    return registration ? registration.pushManager.getSubscription() : null;
+  }
+
+  /** The owner of the subscription if that is the signed-in account, or null. */
+  private ownedBy(subscription: PushSubscription | null): SubscriptionOwner | null {
+    const owner = this.recallOwner();
+    return subscription &&
+      owner?.endpoint === subscription.endpoint &&
+      owner.userId === this.session.user()?.id
+      ? owner
+      : null;
+  }
+
+  private rememberOwner(owner: SubscriptionOwner | null): void {
+    this.ownerInMemory = owner;
+    try {
+      const storage = this.view?.localStorage;
+      if (owner) {
+        storage?.setItem(STORAGE_KEY, JSON.stringify(owner));
+      } else {
+        storage?.removeItem(STORAGE_KEY);
+      }
+    } catch {
+      // Storage is blocked: ownerInMemory has to do.
     }
   }
 
-  removeSubscription(id: string): Promise<void> {
-    return this.api.invoke(pushSubscriptionsRemove, { id });
+  private recallOwner(): SubscriptionOwner | null {
+    try {
+      const stored = this.view?.localStorage.getItem(STORAGE_KEY);
+      return stored ? (JSON.parse(stored) as SubscriptionOwner) : this.ownerInMemory;
+    } catch {
+      return this.ownerInMemory;
+    }
   }
 }

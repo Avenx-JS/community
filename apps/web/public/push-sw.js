@@ -87,6 +87,11 @@ function notificationText(notification) {
   }
 }
 
+// Takes over the tabs that are already open, so that a click can navigate them.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('push', (event) => {
   let payload = null;
   try {
@@ -112,18 +117,23 @@ self.addEventListener('push', (event) => {
   );
 });
 
+async function openTarget(targetUrl) {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const client = windows.find(({ url }) => new URL(url).origin === self.location.origin);
+  if (client) {
+    try {
+      const navigated = await client.navigate(targetUrl);
+      return await (navigated ?? client).focus();
+    } catch {
+      // Rejects for a tab this service worker does not control.
+    }
+  }
+  return self.clients.openWindow(targetUrl);
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = safeRelativeUrl(event.notification.data?.url);
 
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ('focus' in client && new URL(client.url).origin === self.location.origin) {
-          return client.navigate(targetUrl).then((navigated) => (navigated ?? client).focus());
-        }
-      }
-      return self.clients.openWindow(targetUrl);
-    }),
-  );
+  event.waitUntil(openTarget(targetUrl));
 });

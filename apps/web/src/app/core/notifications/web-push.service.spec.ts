@@ -1,7 +1,9 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DOCUMENT } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideApi } from '../api/provide-api';
+import { Session } from '../auth/session';
 import { WebPushService } from './web-push.service';
 
 interface MockNotificationGlobal {
@@ -11,6 +13,7 @@ interface MockNotificationGlobal {
 
 describe('WebPushService', () => {
   const validKey = 'B' + 'A'.repeat(86);
+  const user = signal<{ id: string; username: string } | null>(null);
 
   function configureBrowser(options: {
     secure?: boolean;
@@ -65,10 +68,55 @@ describe('WebPushService', () => {
   }
 
   beforeEach(() => {
+    localStorage.clear();
+    user.set({ id: 'u-1', username: 'sam' });
     TestBed.configureTestingModule({
-      providers: [provideApi(), provideHttpClientTesting()],
+      providers: [
+        provideApi(),
+        provideHttpClientTesting(),
+        {
+          provide: Session,
+          useValue: { user, credential: () => Promise.resolve(null) },
+        },
+      ],
     });
   });
+
+  const turn = () => new Promise((resolve) => setTimeout(resolve));
+
+  /** A browser that u-1 has registered as sub-1. */
+  async function subscribedBrowser() {
+    const service = TestBed.inject(WebPushService);
+    const http = TestBed.inject(HttpTestingController);
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+    let current: PushSubscription | null = null;
+    const unsubscribe = vi.fn(() => {
+      current = null;
+      return Promise.resolve(true);
+    });
+    const subscription = {
+      endpoint,
+      toJSON: () => ({ endpoint, keys: { p256dh: 'p256dhKey', auth: 'authKey' } }),
+      unsubscribe,
+    } as unknown as PushSubscription;
+    const { pushManager } = configureBrowser({
+      permission: 'granted',
+      existing: subscription,
+      registered: subscription,
+    });
+    current = subscription;
+    pushManager.getSubscription.mockImplementation(() => Promise.resolve(current));
+
+    const saved = service.subscribe(validKey);
+    await turn();
+    http
+      .expectOne({ method: 'POST', url: '/api/users/me/push-subscriptions' })
+      .flush({ id: 'sub-1' });
+    await saved;
+    return { service, http, unsubscribe };
+  }
+
+  const removal = { method: 'DELETE', url: '/api/users/me/push-subscriptions/sub-1' };
 
   it('reports insecure context without prompting', async () => {
     const service = TestBed.inject(WebPushService);
@@ -77,6 +125,7 @@ describe('WebPushService', () => {
       support: 'insecure',
       permission: 'default',
       subscribed: false,
+      subscriptionId: null,
     });
     expect(notification.requestPermission).not.toHaveBeenCalled();
   });
@@ -128,21 +177,84 @@ describe('WebPushService', () => {
   });
 
   it('unsubscribes locally and deletes the server record', async () => {
-    const service = TestBed.inject(WebPushService);
-    const http = TestBed.inject(HttpTestingController);
-    const unsubscribe = vi.fn(() => Promise.resolve(true));
-    const existing = { unsubscribe } as unknown as PushSubscription;
-    configureBrowser({ permission: 'granted', existing });
+    const { service, http, unsubscribe } = await subscribedBrowser();
+    expect(await service.browserState()).toMatchObject({
+      subscribed: true,
+      subscriptionId: 'sub-1',
+    });
 
-    const promise = service.unsubscribeCurrentBrowser('sub-1');
-    await new Promise((resolve) => setTimeout(resolve));
-    http
-      .expectOne({ method: 'DELETE', url: '/api/users/me/push-subscriptions/sub-1' })
-      .flush(null, {
-        status: 204,
-        statusText: 'No Content',
-      });
-    await promise;
+    const done = service.unsubscribeCurrentBrowser();
+    await turn();
+    http.expectOne(removal).flush(null, { status: 204, statusText: 'No Content' });
+    await done;
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(await service.browserState()).toMatchObject({ subscribed: false });
+  });
+
+  it('stays subscribed when the API cannot remove the record', async () => {
+    const { service, http, unsubscribe } = await subscribedBrowser();
+    const done = service.unsubscribeCurrentBrowser();
+    await turn();
+    http.expectOne(removal).flush(null, { status: 500, statusText: 'Server Error' });
+    await expect(done).rejects.toThrow();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(await service.browserState()).toMatchObject({ subscribed: true });
+  });
+
+  it('unsubscribes when the record is already gone', async () => {
+    const { service, http, unsubscribe } = await subscribedBrowser();
+    const done = service.unsubscribeCurrentBrowser();
+    await turn();
+    http.expectOne(removal).flush(null, { status: 404, statusText: 'Not Found' });
+    await done;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count the subscription of another account as its own', async () => {
+    const { service } = await subscribedBrowser();
+    user.set({ id: 'u-2', username: 'alex' });
+    expect(await service.browserState()).toMatchObject({
+      subscribed: false,
+      subscriptionId: null,
+    });
+  });
+
+  it('unsubscribes this browser when it is removed from the list', async () => {
+    const { service, http, unsubscribe } = await subscribedBrowser();
+    const done = service.removeSubscription('sub-1');
+    await turn();
+    http.expectOne(removal).flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves this browser alone when another one is removed from the list', async () => {
+    const { service, http, unsubscribe } = await subscribedBrowser();
+    const done = service.removeSubscription('sub-2');
+    await turn();
+    http
+      .expectOne({ method: 'DELETE', url: '/api/users/me/push-subscriptions/sub-2' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(await service.browserState()).toMatchObject({ subscribed: true });
+  });
+
+  it('releases the browser before signing out, even if the API fails', async () => {
+    const { service, http, unsubscribe } = await subscribedBrowser();
+    const done = service.releaseBrowser();
+    await turn();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    http.expectOne(removal).flush(null, { status: 500, statusText: 'Server Error' });
+    await expect(done).resolves.toBeUndefined();
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it('has nothing to release in a browser that never subscribed', async () => {
+    const service = TestBed.inject(WebPushService);
+    const { serviceWorker } = configureBrowser({});
+    await service.releaseBrowser();
+    expect(serviceWorker.register).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).verify();
   });
 });
