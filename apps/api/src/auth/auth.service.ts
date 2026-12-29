@@ -82,6 +82,10 @@ const passwordHashParameters: HashOptions = {
 };
 const argon2HashPattern =
   /^\$argon2id\$v=19\$m=19456,p=1,t=2\$[A-Za-z0-9+/]{20,24}\$[A-Za-z0-9+/]{40,44}$/;
+// Non-invertible Argon2id hash matching passwordHashParameters, generated from
+// discarded random bytes so unknown-user logins pay the same verify cost.
+export const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,p=1,t=2$n3QXIxTOUvsP+5WPhbDBIg$QCQJQd2TuM7aYA/ECou7wfaZeLfCQ/XcHa4oMy04MAE';
 const legacyScryptHashPattern =
   /^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{86}$/;
 
@@ -314,6 +318,7 @@ export class AuthService {
     const user = users[0];
 
     if (!user) {
+      await this.verifyPassword(input.password, DUMMY_PASSWORD_HASH);
       throw new UnauthorizedException('Invalid credentials');
     }
 

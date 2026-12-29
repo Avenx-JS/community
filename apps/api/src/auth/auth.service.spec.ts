@@ -24,6 +24,7 @@ import {
   CONSUME_RESET_TOKEN_SQL,
   DELETE_APP_CODES_SQL,
   DELETE_EMAIL_CHANGE_SQL,
+  DUMMY_PASSWORD_HASH,
   INSERT_RESET_TOKEN_SQL,
   INVALID_RESET_TOKEN_MESSAGE,
   INVALIDATE_RESET_TOKENS_SQL,
@@ -624,6 +625,45 @@ describe('AuthService', () => {
     expect(calls[0].sql).toBe(
       'SELECT id, username, email, password_hash, created_at FROM users WHERE (email = ? OR username = ?) AND deleted_at IS NULL LIMIT 1',
     );
+  });
+
+  it('verifies a decoy Argon2id hash for unknown login identifiers before throwing 401', async () => {
+    expect(DUMMY_PASSWORD_HASH).toMatch(
+      /^\$argon2id\$v=19\$m=19456,p=1,t=2\$[A-Za-z0-9+/]{20,24}\$[A-Za-z0-9+/]{40,44}$/,
+    );
+    await expect(
+      argon2Verify(DUMMY_PASSWORD_HASH, 'wrong-password'),
+    ).resolves.toBe(false);
+
+    const verifySpy = jest.spyOn(
+      service as unknown as {
+        verifyPassword: (
+          password: string,
+          storedHash: string,
+        ) => Promise<{ valid: boolean; needsRehash: boolean }>;
+      },
+      'verifyPassword',
+    );
+    results.push([[], []]);
+
+    try {
+      await expect(
+        service.login({
+          identifier: 'nobody@example.com',
+          password: 'wrong-password',
+        }),
+      ).rejects.toMatchObject({ status: 401, message: 'Invalid credentials' });
+
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect(verifySpy).toHaveBeenCalledWith(
+        'wrong-password',
+        DUMMY_PASSWORD_HASH,
+      );
+      expect(calls).toHaveLength(1);
+      expect(transactions.commits).toBe(0);
+    } finally {
+      verifySpy.mockRestore();
+    }
   });
 
   it('excludes deleted accounts from the refresh lookup', async () => {

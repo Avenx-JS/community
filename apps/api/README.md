@@ -2700,7 +2700,9 @@ suspended and banned accounts: access to one's data does not depend on standing.
   in the `Set-Cookie` header only, never in the body.
 
 Login failures use the same `401` response for unknown accounts, incorrect
-passwords, and malformed stored hashes. Duplicate-registration errors use the
+passwords, and malformed stored hashes; unknown identifiers still run a dummy
+Argon2id verification against a fixed decoy hash so response timing matches
+existing accounts. Duplicate-registration errors use the
 same generic `409` response for username and email conflicts; field-specific
 details are not returned. Unexpected server errors return a generic `500`.
 The global exception filter logs only the HTTP method, route template, and
