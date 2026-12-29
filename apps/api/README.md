@@ -2092,7 +2092,13 @@ the web client's routes exist.
 
 Login, registration, and refresh requests use atomic fixed-window counters in
 the shared MySQL `auth_rate_limits` table. Default limits are 20 login attempts
-per IP and 10 per normalized account per 15 minutes; 5 registrations per IP
+per IP and 10 per IP and normalized identifier pair per 15 minutes (retaining
+per-IP brute-force and spraying limits without letting failed attempts from
+other IPs lock out an account). Both login limits count an IPv6 client by its
+`/64` network, because a single client usually has a whole one and could
+otherwise change address to keep guessing; IPv4 addresses count in full,
+IPv4-mapped ones (`::ffff:a.b.c.d`) as the IPv4 address they carry. Further
+defaults are 5 registrations per IP
 and 3 per normalized username/email per hour; and 30 refresh attempts per IP
 and 10 per refresh token per hour. Password changes are limited to 10 per IP
 and 5 per account (the token's user ID) per hour, because the endpoint
@@ -2109,7 +2115,8 @@ same shared counters and can be reused for future API route throttles.
 
 Limits are configurable with `AUTH_LOGIN_IP_MAX`,
 `AUTH_LOGIN_IP_WINDOW_SECONDS`, `AUTH_LOGIN_ACCOUNT_MAX`,
-`AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS`, `AUTH_REGISTER_IP_MAX`,
+`AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS` (scoped per IP and normalized identifier
+pair), `AUTH_REGISTER_IP_MAX`,
 `AUTH_REGISTER_IP_WINDOW_SECONDS`, `AUTH_REGISTER_ACCOUNT_MAX`,
 `AUTH_REGISTER_ACCOUNT_WINDOW_SECONDS`, `AUTH_REFRESH_IP_MAX`,
 `AUTH_REFRESH_IP_WINDOW_SECONDS`, `AUTH_REFRESH_TOKEN_MAX`,
