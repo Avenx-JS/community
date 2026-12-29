@@ -759,14 +759,25 @@ export class PostsService {
     if (!post) {
       throw new NotFoundException('Post not found');
     }
-    const [dto] = await toPostDtos(this.pool, [post], viewerId);
+    const needsReviewerCheck =
+      Boolean(post.removed_at) ||
+      Boolean(post.pinned_by) ||
+      Boolean(post.locked_by);
+    const isReviewer = needsReviewerCheck
+      ? await canReviewRemovedContent(this.pool, post.community_id, viewerId)
+      : false;
+    if (post.removed_at && !isReviewer) {
+      throw new NotFoundException('Post not found');
+    }
+    const [dto] = await toPostDtos(
+      this.pool,
+      [post],
+      viewerId,
+      undefined,
+      isReviewer,
+    );
     if (!post.removed_at) {
       return dto;
-    }
-    if (
-      !(await canReviewRemovedContent(this.pool, post.community_id, viewerId))
-    ) {
-      throw new NotFoundException('Post not found');
     }
     return { ...dto, ...toRemovalState(post) };
   }
@@ -905,7 +916,13 @@ export class PostsService {
         `SELECT ${POST_COLUMNS} FROM posts WHERE id = ? LIMIT 1`,
         [id],
       );
-      const [dto] = await toPostDtos(connection, [rows[0]], actorId);
+      const [dto] = await toPostDtos(
+        connection,
+        [rows[0]],
+        actorId,
+        undefined,
+        true,
+      );
       return dto;
     });
   }
@@ -919,7 +936,13 @@ export class PostsService {
       `SELECT ${POST_COLUMNS}, ${REMOVAL_COLUMNS} FROM posts WHERE id = ? LIMIT 1`,
       [id],
     );
-    const [dto] = await toPostDtos(connection, [rows[0]], viewerId);
+    const [dto] = await toPostDtos(
+      connection,
+      [rows[0]],
+      viewerId,
+      undefined,
+      true,
+    );
     return rows[0].removed_at ? { ...dto, ...toRemovalState(rows[0]) } : dto;
   }
 
@@ -1210,7 +1233,13 @@ export class PostsService {
       if (!pinned) {
         throw new Error('Pinned post could not be retrieved');
       }
-      const [dto] = await toPostDtos(connection, [pinned], actorId);
+      const [dto] = await toPostDtos(
+        connection,
+        [pinned],
+        actorId,
+        undefined,
+        true,
+      );
 
       await connection.commit();
       return dto;
@@ -1300,7 +1329,13 @@ export class PostsService {
       if (!posts[0]) {
         throw new Error('Locked post could not be retrieved');
       }
-      const [dto] = await toPostDtos(connection, [posts[0]], actorId);
+      const [dto] = await toPostDtos(
+        connection,
+        [posts[0]],
+        actorId,
+        undefined,
+        true,
+      );
 
       await connection.commit();
       return dto;
@@ -1415,11 +1450,14 @@ export class PostsService {
 // saved is caller-dependent: true only for the viewer's own saves, false
 // for an anonymous viewer. knownSaved skips the lookup when the caller
 // already knows (the saved-posts listing, whose posts are all saved).
+// pinned_by and locked_by are omitted (null) unless includeModeratorIdentity
+// is explicitly set for a verified staff caller.
 export async function toPostDtos(
   executor: Pick<Pool | PoolConnection, 'execute'>,
   posts: PostRow[],
   viewerId?: string,
   knownSaved?: boolean,
+  includeModeratorIdentity = false,
 ): Promise<PostDto[]> {
   const ids = posts.map((post) => post.id);
   const scores = await loadVoteScores(executor, 'post', ids);
@@ -1445,6 +1483,7 @@ export async function toPostDtos(
       saved: saved ? saved.has(post.id) : knownSaved,
       media: post.media_id ? media.get(post.media_id) : null,
       flair: post.flair_id ? flairs.get(post.flair_id) : null,
+      includeModeratorIdentity,
     }),
   );
 }
@@ -1482,12 +1521,14 @@ function toPostDto(
     saved = false,
     media = null,
     flair = null,
+    includeModeratorIdentity = false,
   }: PostNames & {
     votes?: VoteCounts;
     ownVote?: OwnVote | null;
     saved?: boolean;
     media?: MediaDto | null;
     flair?: AssignedFlairDto | null;
+    includeModeratorIdentity?: boolean;
   },
 ): PostDto {
   const community = communities.get(post.community_id);
@@ -1506,10 +1547,10 @@ function toPostDto(
     community_nsfw: community.nsfw,
     created_at: new Date(post.created_at).toISOString(),
     pinned_at: post.pinned_at ? new Date(post.pinned_at).toISOString() : null,
-    pinned_by: post.pinned_by ?? null,
+    pinned_by: includeModeratorIdentity ? (post.pinned_by ?? null) : null,
     edited_at: post.edited_at ? new Date(post.edited_at).toISOString() : null,
     locked_at: post.locked_at ? new Date(post.locked_at).toISOString() : null,
-    locked_by: post.locked_by ?? null,
+    locked_by: includeModeratorIdentity ? (post.locked_by ?? null) : null,
     score: votes.score,
     upvotes: votes.upvotes,
     downvotes: votes.downvotes,
