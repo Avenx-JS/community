@@ -1,0 +1,11 @@
+[Unit]
+Description=Test the restore of the latest community backup
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/community
+ExecStart=/bin/sh deploy/restore-test.sh

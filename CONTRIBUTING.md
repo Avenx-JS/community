@@ -23,12 +23,13 @@ Before creating a contribution, please:
 
 | Path | What it is |
 | --- | --- |
-| `apps/api` | The REST API: NestJS 11, MySQL 8 (`mysql2`), optional Redis/BullMQ |
+| `apps/api` | The REST API: NestJS 11, MySQL 8.4 (`mysql2`), optional Redis/BullMQ |
 | `apps/web` | The web client: Angular 21 |
 | `data/community.sql` | The full-install database snapshot |
 | `data/migrations/` | Schema migrations, `NNN_snake_case_description.sql` |
-| `deploy/` | Deployment configuration (nginx) |
-| `docker-compose.yml` | MySQL and Redis for local development, and the optional nginx proxy with the rendering process of the web client |
+| `deploy/` | Deployment: nginx, TLS, and the scripts to deploy, back up and restore ([`docs/deployment.md`](docs/deployment.md)) |
+| `docker-compose.yml` | MySQL and Redis for local development, and optionally the API in a container and the nginx proxy with the rendering process of the web client |
+| `docker-compose.prod.yml` | What production adds to it |
 
 [`apps/api/README.md`](apps/api/README.md) is the authoritative description
 of the API: every route, its rules, and the reasoning behind them. Read the
@@ -46,6 +47,9 @@ section for the area you change before you change it.
    ```bash
    docker compose up -d db redis
    ```
+
+   A database created with MySQL 8.0 is upgraded to 8.4 on its first start, and 8.0
+   cannot open it afterwards. If you need what is in it, make a dump first.
 
    Redis is optional in development (`REDIS_ENABLED=false` uses in-memory
    fallbacks).

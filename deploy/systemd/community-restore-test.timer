@@ -1,0 +1,11 @@
+[Unit]
+Description=Test the restore of the latest community backup every week
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+RandomizedDelaySec=10min
+# Catches up after the server was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

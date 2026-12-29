@@ -1,0 +1,39 @@
+name: Deployment
+
+# Builds the images and runs deploy/test.sh: a deployment with TLS, a backup,
+# the loss of the data and a restore. See docs/deployment.md.
+on:
+  pull_request:
+    paths: &paths
+      - 'deploy/**'
+      - 'docker-compose*.yml'
+      # The images contain the applications: migrations, server, start-up.
+      - 'apps/**'
+      - '!apps/**/*.md'
+      - '!apps/**/*.spec.ts'
+      - '!apps/web/e2e/**'
+      - 'data/**'
+      - '.github/workflows/deployment.yml'
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running check. Runs on main finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Deploy, back up and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: shellcheck deploy/*.sh
+      - run: sh deploy/test.sh

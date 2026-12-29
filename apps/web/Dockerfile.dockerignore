@@ -1,0 +1,10 @@
+# Only what the images need, so that no .env file can reach them.
+*
+!apps/web
+!deploy/nginx
+apps/web/.angular
+apps/web/dist
+apps/web/e2e
+apps/web/node_modules
+**/.env*
+**/*.env

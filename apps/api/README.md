@@ -185,7 +185,7 @@ editor that honours `DELIMITER`.
 
 **Privileges.** Creating triggers needs the `TRIGGER` privilege. With binary
 logging enabled (the MySQL 8 default) it also needs `SUPER` or
-`SET_USER_ID`, or the server setting `log_bin_trust_function_creators = 1`.
+`SET_ANY_DEFINER` (`SET_USER_ID` before 8.4), or the server setting `log_bin_trust_function_creators = 1`.
 Grant these to the migration operator, not to the API runtime user.
 
 #### Search indexes
@@ -708,7 +708,7 @@ the indexes these statements need:
 | active restrictions              | `idx_user_restrictions_unlifted` (`lifted_at IS NULL` ref)    |
 | restrictions applied             | `idx_user_restrictions_created_at` (range)                    |
 
-Verify these with `EXPLAIN` against the docker-compose MySQL 8.0 instance and
+Verify these with `EXPLAIN` against the docker-compose MySQL 8.4 instance and
 record the plans in the pull request; the mocked test suites cannot show a
 plan. No cache is used. If dashboards later poll aggressively, a short TTL
 cache is a separate change.
@@ -790,7 +790,7 @@ indexes for both report populations:
 | restrictions applied                   | `idx_user_restrictions_created_at` (migration `007`)                      |
 | restrictions lifted                    | `idx_user_restrictions_unlifted (lifted_at, expires_at)` (migration `007`) |
 
-Verify the plans with `EXPLAIN` against the docker-compose MySQL 8.0 instance
+Verify the plans with `EXPLAIN` against the docker-compose MySQL 8.4 instance
 and record them in the pull request.
 
 ### Admin user directory
@@ -845,8 +845,7 @@ job whose delay or failure could leave a suspension in force after its expiry.
 The trade-off is a restriction lookup on reads, supported by
 `idx_user_restrictions_active`. The active predicate is exported as
 `ACTIVE_USER_RESTRICTION_PREDICATE` for shared query use. `CHECK` constraints
-require MySQL 8.0.16 or later; confirm the deployed minor version because the
-compose file's `mysql:8.0` tag alone does not guarantee that minimum.
+require MySQL 8.0.16 or later; the compose file runs 8.4 LTS.
 
 Restriction policy decisions not established by the project remain
 **undecided**:
@@ -3002,16 +3001,9 @@ Keep the delay below the orchestrator's grace period (10 s for
 The three millisecond values accept integers from 1 to 86400; anything else
 fails startup.
 
-The API is not part of `docker-compose.yml` yet (it runs on the host). Once it
-is, give its service a health check on readiness:
-
-```yaml
-healthcheck:
-  test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
-  interval: 10s
-  timeout: 3s
-  retries: 3
-```
+The service `api` in `docker-compose.yml` has its health check on readiness. Docker does
+not restart an unhealthy container, so this only decides start order and whether a
+deployment succeeded.
 
 ## Search
 
@@ -8327,16 +8319,9 @@ listed there as known failing and skipped; take one off the list once it passes.
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+`apps/api/Dockerfile` builds the image, from the repository root because it includes
+the migrations. [`docs/deployment.md`](../../docs/deployment.md) describes the
+production server, deployments, backups and restore.
 
 ## Resources
 
