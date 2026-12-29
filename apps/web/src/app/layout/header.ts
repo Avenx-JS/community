@@ -77,10 +77,10 @@ interface NavigationEntry {
           </label>
           <div class="account" role="group" aria-label="Account">
             @if (session.user(); as user) {
-              <span class="user">
+              <a class="user" [routerLink]="['/users', user.username]">
                 <app-avatar [name]="user.username" [src]="avatar()" />
                 <span class="username">{{ user.username }}</span>
-              </span>
+              </a>
               <button appButton type="button" (click)="signOut()">Sign out</button>
             } @else if (session.settled() || session.presumedGuest()) {
               <a appButton variant="quiet" routerLink="/auth/login" [queryParams]="returnQuery()"
@@ -194,7 +194,14 @@ interface NavigationEntry {
       align-items: center;
       gap: var(--space-2);
       min-inline-size: 0;
+      min-block-size: var(--control-size);
       padding-inline: var(--space-3);
+      border-radius: var(--radius-sm);
+      color: var(--color-text);
+      text-decoration: none;
+    }
+    .user:hover {
+      background: var(--color-hover);
     }
     .username {
       overflow: hidden;
