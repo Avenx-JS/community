@@ -23,7 +23,7 @@ Before creating a contribution, please:
 
 | Path | What it is |
 | --- | --- |
-| `apps/api` | The REST API: NestJS 11, MySQL 8 (`mysql2`), optional Redis/BullMQ |
+| `apps/api` | The REST API: NestJS 11, MySQL 8.4 (`mysql2`), optional Redis/BullMQ |
 | `apps/web` | The web client: Angular 21 |
 | `data/community.sql` | The full-install database snapshot |
 | `data/migrations/` | Schema migrations, `NNN_snake_case_description.sql` |
@@ -47,6 +47,9 @@ section for the area you change before you change it.
    ```bash
    docker compose up -d db redis
    ```
+
+   A database created with MySQL 8.0 is upgraded to 8.4 on its first start, and 8.0
+   cannot open it afterwards. If you need what is in it, make a dump first.
 
    Redis is optional in development (`REDIS_ENABLED=false` uses in-memory
    fallbacks).

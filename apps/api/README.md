@@ -185,7 +185,7 @@ editor that honours `DELIMITER`.
 
 **Privileges.** Creating triggers needs the `TRIGGER` privilege. With binary
 logging enabled (the MySQL 8 default) it also needs `SUPER` or
-`SET_USER_ID`, or the server setting `log_bin_trust_function_creators = 1`.
+`SET_ANY_DEFINER` (`SET_USER_ID` before 8.4), or the server setting `log_bin_trust_function_creators = 1`.
 Grant these to the migration operator, not to the API runtime user.
 
 #### Search indexes
@@ -708,7 +708,7 @@ the indexes these statements need:
 | active restrictions              | `idx_user_restrictions_unlifted` (`lifted_at IS NULL` ref)    |
 | restrictions applied             | `idx_user_restrictions_created_at` (range)                    |
 
-Verify these with `EXPLAIN` against the docker-compose MySQL 8.0 instance and
+Verify these with `EXPLAIN` against the docker-compose MySQL 8.4 instance and
 record the plans in the pull request; the mocked test suites cannot show a
 plan. No cache is used. If dashboards later poll aggressively, a short TTL
 cache is a separate change.
@@ -790,7 +790,7 @@ indexes for both report populations:
 | restrictions applied                   | `idx_user_restrictions_created_at` (migration `007`)                      |
 | restrictions lifted                    | `idx_user_restrictions_unlifted (lifted_at, expires_at)` (migration `007`) |
 
-Verify the plans with `EXPLAIN` against the docker-compose MySQL 8.0 instance
+Verify the plans with `EXPLAIN` against the docker-compose MySQL 8.4 instance
 and record them in the pull request.
 
 ### Admin user directory
@@ -845,8 +845,7 @@ job whose delay or failure could leave a suspension in force after its expiry.
 The trade-off is a restriction lookup on reads, supported by
 `idx_user_restrictions_active`. The active predicate is exported as
 `ACTIVE_USER_RESTRICTION_PREDICATE` for shared query use. `CHECK` constraints
-require MySQL 8.0.16 or later; confirm the deployed minor version because the
-compose file's `mysql:8.0` tag alone does not guarantee that minimum.
+require MySQL 8.0.16 or later; the compose file runs 8.4 LTS.
 
 Restriction policy decisions not established by the project remain
 **undecided**:

@@ -11,7 +11,8 @@ mkdir -p backups
 dump=backups/restore-test.sql
 name=community-restore-test-$$
 trap 'rm -f "$dump" "$dump".*; docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
-restic() { docker compose run --rm -T backup "$@"; }
+# A backup may be running.
+restic() { docker compose run --rm -T backup --retry-lock 10m "$@"; }
 
 restic check --read-data-subset=5%
 restic dump "$snapshot" /data/db/community.sql > "$dump"
@@ -40,3 +41,4 @@ while read -r key; do
 done < "$dump.keys"
 [ "$missing" = 0 ] || exit 1
 echo "Media files: $(wc -l < "$dump.keys"), all in the backup. The restore test passed."
+sh deploy/ping.sh RESTORE_TEST_PING_URL

@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 30
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4
         env:
           # A throwaway server for this job only.
           MYSQL_ROOT_PASSWORD: e2e

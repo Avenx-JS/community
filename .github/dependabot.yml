@@ -33,6 +33,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    ignore:
+      # Stay on the LTS version. An upgrade of the data directory cannot be
+      # undone, so the next one is a decision of its own.
+      - dependency-name: mysql
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     commit-message:
       prefix: chore
       include: scope

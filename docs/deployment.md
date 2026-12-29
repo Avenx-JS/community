@@ -36,18 +36,36 @@ Two services come from outside:
 - **Email:** any provider with SMTP. The API does not start in production without one.
 - **Backups:** an S3-compatible bucket, with another provider or at least in another
   location, so that losing the server or its account does not take the backups too.
+  Create it with versioning and Object Lock, with a default retention of 30 days. The
+  server can delete its own backups; with the lock, somebody who takes it over cannot
+  destroy the last 30 days. Let a lifecycle rule remove old versions after that.
+- **Alerts:** a service that notices when a report is missing, such as
+  [healthchecks.io](https://healthchecks.io).
 
 ## Setting up a server
 
 1. **Firewall.** Allow TCP 22, 80 and 443 and UDP 443. Use the provider's firewall:
    ports that Docker publishes bypass `ufw`.
 
-2. **DNS.** Point `community.avenx-js.com` at the server with an `A` record, and an
+2. **Access and updates.** Allow SSH with a key only, and let the system install its
+   security updates. As root, after your key is in `~/.ssh/authorized_keys` and works:
+
+   ```bash
+   printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/00-keys-only.conf
+   sshd -t && systemctl reload ssh
+   apt-get install -y unattended-upgrades
+   dpkg-reconfigure -f noninteractive unattended-upgrades
+   ```
+
+   Keep this session open until a login in a second one has worked.
+
+3. **DNS.** Point `community.avenx-js.com` at the server with an `A` record, and an
    `AAAA` record if it has IPv6. Wait until `dig +short community.avenx-js.com` shows
    the address: without it there is no certificate.
 
-3. **Docker and a user.** Install Docker Engine with the Compose plugin (2.24 or later)
-   from [Docker's repository](https://docs.docker.com/engine/install/). Then, as root:
+4. **Docker and a user.** Install Docker Engine (27 or later, for IPv6) with the Compose
+   plugin (2.24 or later) from
+   [Docker's repository](https://docs.docker.com/engine/install/). Then, as root:
 
    ```bash
    adduser --disabled-password --gecos '' deploy
@@ -59,7 +77,7 @@ Two services come from outside:
    Members of the group `docker` have the rights of root. Run everything below as
    `deploy` (`su - deploy`), in `/opt/community`.
 
-4. **Settings.** Copy the templates and fill them in:
+5. **Settings.** Copy the templates and fill them in:
 
    ```bash
    cp deploy/sample.env .env
@@ -69,16 +87,18 @@ Two services come from outside:
    openssl rand -hex 32   # once for each password and secret
    ```
 
-5. **Email.** Verify the domain with the provider and publish the SPF, DKIM and DMARC
+6. **Email.** Verify the domain with the provider and publish the SPF, DKIM and DMARC
    records it names, or messages end up in spam. Put its SMTP settings into `api.env`.
 
-6. **Backup repository.** Create it once:
+7. **Backup repository.** Create it once. The directory must exist before, or Docker
+   creates it for root, and the backups cannot write to it:
 
    ```bash
+   mkdir -p backups
    docker compose run --rm backup init
    ```
 
-7. **First deployment:**
+8. **First deployment:**
 
    ```bash
    sh deploy/deploy.sh
@@ -87,7 +107,7 @@ Two services come from outside:
    MySQL creates the schema from `data/community.sql` on its first start. The first
    request to the domain can take a few seconds, until the certificate is there.
 
-8. **Check it** from another computer:
+9. **Check it** from another computer:
 
    ```bash
    curl -I https://community.avenx-js.com/
@@ -96,23 +116,28 @@ Two services come from outside:
 
    Register an account and request a password reset: the message must arrive.
 
-9. **First administrator.** Register the account, then:
+10. **First administrator.** Register the account, then:
 
-   ```bash
-   docker compose exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot community'
-   ```
+    ```bash
+    docker compose exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot community'
+    ```
 
-   ```sql
-   UPDATE users SET role = 'admin' WHERE username = '<username>';
-   ```
+    ```sql
+    UPDATE users SET role = 'admin' WHERE username = '<username>';
+    ```
 
-10. **Scheduled backups,** as root:
+11. **Scheduled backups,** as root:
 
     ```bash
     cp /opt/community/deploy/systemd/* /etc/systemd/system/
     systemctl daemon-reload
     systemctl enable --now community-backup.timer community-restore-test.timer
     ```
+
+12. **Alerts.** Create two checks at the alert service, one that expects a report every
+    day and one every week, each with some hours of grace. Put their addresses into
+    `backup.env` as `BACKUP_PING_URL` and `RESTORE_TEST_PING_URL`, then run
+    `sh deploy/backup.sh` and see that the first one arrives.
 
 ## Deploying a new version
 
@@ -121,10 +146,18 @@ git pull
 sh deploy/deploy.sh
 ```
 
-The script builds the images, backs up, applies the migrations and starts the new
-version, and stops at the first failure. Until the last step the previous version
-keeps running. The last step interrupts the platform for some seconds, while the
-containers are replaced.
+The script builds the images, backs up, gets updates of Caddy, MySQL and Redis, applies
+the migrations and starts the new version, and stops at the first failure. Until the
+last step the previous version keeps running. The last step interrupts the platform for
+some seconds, while the containers are replaced. An update of MySQL or Redis restarts
+them before the migrations, which is a second short interruption.
+
+Deploy at least once a month, also without a new version: this is how those three and
+the base images get their security updates.
+
+**A new MySQL version** (another number in `docker-compose.yml`) upgrades the data
+directory, and the old version cannot read it any more. Going back then means an empty
+volume and a restore of the backup from before the deployment.
 
 The previous version runs on the new schema for a moment. A migration that breaks it,
 such as dropping a column it reads, needs two deployments: first the code that no
@@ -158,8 +191,8 @@ For `MYSQL_ROOT_PASSWORD`, change both `'root'@'%'` and `'root'@'localhost'`. Th
 
 Every night at about 03:15 (time zone of the server), and before every deployment,
 `deploy/backup.sh` dumps MySQL and stores the dump and the uploaded files in the bucket
-with [restic](https://restic.net), encrypted. It keeps the last 7 daily, 5 weekly and 6
-monthly backups. Redis is left out: it holds caches and short-lived jobs.
+with [restic](https://restic.net), encrypted. It keeps every backup of the last 7 days,
+then 5 weekly and 6 monthly ones. Redis is left out: it holds caches and short-lived jobs.
 
 ```bash
 systemctl list-timers 'community-*'               # when they run next
@@ -171,18 +204,22 @@ docker compose run --rm backup snapshots          # what is stored
 into a throwaway MySQL server and checks that the backup has every file the database
 names. It does not touch the platform. Run it by hand with `sh deploy/restore-test.sh`.
 
-Nothing reports a failed timer yet: `systemctl --failed` shows it. Alerts belong to the
-monitoring of the platform.
+Both report to the addresses in `backup.env` when they have succeeded, so the alert
+service notices a failure as well as a server or timer that no longer runs.
+`systemctl --failed` shows which one it was.
 
 ### Restoring a backup
 
-This replaces the database and all uploaded files. Whatever was written after the
-backup is lost.
+This replaces the database and all uploaded files. The script stops the API and backs
+up the current state first, so restoring that backup undoes the restore.
 
 ```bash
 docker compose run --rm backup snapshots
 sh deploy/restore.sh <snapshot ID>
 ```
+
+If the database is broken and that backup fails, nothing is replaced. Run it with
+`SKIP_BACKUP=1` then: whatever was written after the restored backup is lost.
 
 A restore also brings back what users have deleted since the backup, accounts included,
 and sessions they have ended. Delete such accounts again, and if a session may have
@@ -194,10 +231,11 @@ been stolen, sign everyone out with `DELETE FROM auth_refresh_tokens` and
 Set up the server as above with the saved `.env`, `api.env` and `backup.env`, with three
 differences:
 
-- Skip step 6: the repository exists.
-- In step 7, run `SKIP_BACKUP=1 sh deploy/deploy.sh`, so that the empty database does
+- In step 7, only create the directory: the repository exists.
+- In step 8, run `SKIP_BACKUP=1 sh deploy/deploy.sh`, so that the empty database does
   not become the latest backup.
-- After it, restore the backup by its ID, and only then enable the timers (step 10).
+- After it, restore the backup by its ID with `SKIP_BACKUP=1`, and only then enable the
+  timers (step 11).
 
 If the old server still runs, stop it (`docker compose stop api web`) and take a last backup
 there first. Change the DNS records before the deployment, because the new server needs them for its
@@ -210,6 +248,6 @@ sh deploy/test.sh
 ```
 
 It deploys to a separate Compose project on this machine (ports 18080 and 18443),
-uploads a file, backs up, deletes the data and restores it, then removes everything
-again. `.github/workflows/deployment.yml` runs it on pull requests that change the
-deployment. It needs a Linux shell with `flock`; on Windows, use WSL.
+uploads a file, backs up, deletes the data, restores it and deploys a second time, then
+removes everything again. `.github/workflows/deployment.yml` runs it on pull requests that change the
+deployment or an application. It needs a Linux shell with `flock`; on Windows, use WSL.

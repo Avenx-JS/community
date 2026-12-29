@@ -7,5 +7,9 @@
 {$SITE_DOMAIN} {
 	# ">" also replaces the header of the API, which covers its own answers only.
 	header >Strict-Transport-Security "max-age=31536000"
+	# Not the API: compression would hold back the events of the notification
+	# stream, and could reveal tokens in answers that repeat input (BREACH).
+	@web not path /api /api/*
+	encode @web zstd gzip
 	reverse_proxy proxy:80
 }

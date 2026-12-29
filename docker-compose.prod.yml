@@ -107,6 +107,12 @@ services:
       - media_data:/data/media
       - restic_cache:/cache
 
+networks:
+  default:
+    # Without it, Docker hands IPv6 connections over from its own address, and
+    # all these visitors would share one rate limit. Needs Docker Engine 27.
+    enable_ipv6: true
+
 volumes:
   caddy_data:
   caddy_config:

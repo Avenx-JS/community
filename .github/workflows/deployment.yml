@@ -7,8 +7,11 @@ on:
     paths: &paths
       - 'deploy/**'
       - 'docker-compose*.yml'
-      - 'apps/*/Dockerfile*'
-      - 'apps/*/package-lock.json'
+      # The images contain the applications: migrations, server, start-up.
+      - 'apps/**'
+      - '!apps/**/*.md'
+      - '!apps/**/*.spec.ts'
+      - '!apps/web/e2e/**'
       - 'data/**'
       - '.github/workflows/deployment.yml'
   push:
