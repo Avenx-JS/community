@@ -132,8 +132,9 @@ export function splitMentions(text: string): MentionSegment[] {
   }`,
   styles: `
     a {
-      color: var(--color-link);
-      font-weight: var(--weight-medium);
+      pointer-events: auto;
+      color: var(--mat-sys-primary);
+      font-weight: 600;
       text-decoration: none;
     }
     a:hover {

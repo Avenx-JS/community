@@ -1,17 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { authForgotPassword } from '../../core/api/generated/fn/auth/auth-forgot-password';
 import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 import { emailError } from './auth-form';
 
 @Component({
   selector: 'app-forgot-password',
-  imports: [Button, ErrorState, RouterLink, TextField],
+  imports: [MatButton, ErrorState, RouterLink, TextField],
   template: `
     <h1>Forgotten password</h1>
     <p>Enter the email address of your account. We send you a code to choose a new password.</p>
@@ -27,7 +27,7 @@ import { emailError } from './auth-form';
       @if (error(); as description) {
         <app-error-state [error]="description" [retryable]="false" />
       }
-      <button appButton type="submit" variant="primary">
+      <button matButton="filled" type="submit">
         {{ busy() ? 'Sending…' : 'Send code' }}
       </button>
     </form>

@@ -1,4 +1,8 @@
 import { Component, computed, ElementRef, inject, input, resource, viewChild } from '@angular/core';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatCard } from '@angular/material/card';
+import { MatFormField, MatLabel, MatPrefix, MatSuffix } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { communitiesFindAll } from '../../core/api/generated/fn/communities/communities-find-all';
@@ -12,8 +16,8 @@ import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
 import { Avatar } from '../../shared/ui/avatar';
-import { Button } from '../../shared/ui/button';
 import { Choice, ChoiceLinks, pick } from '../../shared/ui/choice-links';
+import { Icon } from '../../shared/ui/icon';
 import { Pager, readPage } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { CommunityBadges } from './community-badges';
@@ -33,7 +37,15 @@ const SORTS = [
   selector: 'app-directory',
   imports: [
     Avatar,
-    Button,
+    Icon,
+    MatButton,
+    MatCard,
+    MatFormField,
+    MatIconButton,
+    MatInput,
+    MatLabel,
+    MatPrefix,
+    MatSuffix,
     ChoiceLinks,
     CommunityBadges,
     EmptyState,
@@ -46,7 +58,10 @@ const SORTS = [
   template: `
     <header>
       <h1 #heading>Communities</h1>
-      <a appButton routerLink="/create-community">Create a community</a>
+      <a matButton="filled" routerLink="/create-community">
+        <app-icon matButtonIcon name="add" />
+        Create a community
+      </a>
     </header>
 
     <!-- With an address of its own, the form works before the scripts are loaded. -->
@@ -56,10 +71,12 @@ const SORTS = [
       action="/communities"
       (submit)="$event.preventDefault(); find(term.value)"
     >
-      <label for="community-search">Search by name or description</label>
-      <div class="field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Search by name or description</mat-label>
+        <app-icon matPrefix name="search" />
         <input
           #term
+          matInput
           id="community-search"
           name="search"
           type="search"
@@ -67,11 +84,13 @@ const SORTS = [
           [attr.maxlength]="maxSearch"
           [value]="query().search"
         />
-        @if (query().sort !== 'new') {
-          <input type="hidden" name="sort" [value]="query().sort" />
-        }
-        <button appButton type="submit">Search</button>
-      </div>
+        <button matSuffix matIconButton class="search" type="submit" aria-label="Search">
+          <app-icon name="arrow_forward" />
+        </button>
+      </mat-form-field>
+      @if (query().sort !== 'new') {
+        <input type="hidden" name="sort" [value]="query().sort" />
+      }
     </form>
     <app-choice-links
       label="Sort"
@@ -102,23 +121,25 @@ const SORTS = [
         <ol class="communities" aria-label="Communities">
           @for (community of list.items; track community.id) {
             <li>
-              <app-avatar [name]="community.name" />
-              <div class="about">
-                <h2>
-                  <a [routerLink]="['/communities', community.name]">{{ community.name }}</a>
-                </h2>
-                <app-community-badges [community]="community" />
-                @if (community.description) {
-                  <p class="description">{{ community.description }}</p>
-                }
-              </div>
+              <mat-card appearance="outlined">
+                <app-avatar size="medium" shape="square" [name]="community.name" />
+                <div class="about">
+                  <h2>
+                    <a [routerLink]="['/communities', community.name]">{{ community.name }}</a>
+                  </h2>
+                  <app-community-badges [community]="community" />
+                  @if (community.description) {
+                    <p class="description">{{ community.description }}</p>
+                  }
+                </div>
+              </mat-card>
             </li>
           }
         </ol>
       } @else if (query().page > 1) {
-        <app-empty-state message="There are no more communities." />
+        <app-empty-state icon="groups" message="There are no more communities." />
       } @else if (!query().search) {
-        <app-empty-state message="There are no communities yet." />
+        <app-empty-state icon="groups" message="There are no communities yet." />
       }
       <app-pager [page]="query().page" [total]="list.total" [size]="pageSize" />
     } @else if (!session.presumedGuest()) {
@@ -134,7 +155,7 @@ const SORTS = [
   styles: `
     :host {
       display: block;
-      max-inline-size: 48rem;
+      max-inline-size: 60rem;
       margin-inline: auto;
     }
     header {
@@ -144,56 +165,57 @@ const SORTS = [
       justify-content: space-between;
       gap: var(--space-3);
     }
-    label {
-      display: block;
-      margin-block-end: var(--space-1);
-      font-weight: var(--weight-medium);
+    mat-form-field {
+      inline-size: 100%;
     }
-    .field {
-      display: flex;
-      gap: var(--space-2);
+    mat-form-field app-icon[matPrefix] {
+      padding-inline: var(--space-4) var(--space-3);
+      color: var(--mat-sys-on-surface-variant);
     }
-    .field input {
-      flex: 1;
-      min-inline-size: 0;
-      min-block-size: var(--control-size);
-      padding: var(--space-2) var(--space-3);
-      border: 1px solid var(--color-control);
-      border-radius: var(--radius-sm);
-      background: var(--color-surface);
+    .search {
+      margin-inline-end: var(--space-1);
     }
     [role='status'] {
       overflow-wrap: anywhere;
     }
     .communities {
       display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
       gap: var(--space-4);
       padding: 0;
       list-style: none;
     }
-    li {
-      display: flex;
-      gap: var(--space-3);
+    mat-card {
+      position: relative;
+      flex-direction: row;
+      gap: var(--space-4);
+      block-size: 100%;
       padding: var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
+      transition: border-color 150ms;
+    }
+    mat-card:hover {
+      border-color: var(--mat-sys-outline);
     }
     .about {
       display: grid;
-      gap: var(--space-2);
+      align-content: start;
+      gap: var(--space-1);
       min-inline-size: 0;
       overflow-wrap: anywhere;
     }
     h2 {
-      font-size: var(--text-lg);
+      font-size: 1.125rem;
     }
     h2 a {
-      color: var(--color-text);
+      color: var(--mat-sys-on-surface);
       text-decoration: none;
     }
-    h2 a:hover {
-      text-decoration: underline;
+    /* The whole card opens the community. */
+    h2 a::after {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      content: '';
     }
     .description {
       display: -webkit-box;
@@ -201,8 +223,8 @@ const SORTS = [
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
       line-clamp: 3;
-      color: var(--color-muted);
-      white-space: pre-line;
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.9375rem;
     }
   `,
 })

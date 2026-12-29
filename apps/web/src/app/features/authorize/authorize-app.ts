@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { appAuthorizationAuthorize } from '../../core/api/generated/fn/auth/app-authorization-authorize';
@@ -7,7 +8,6 @@ import { AppAuthorizationResponse } from '../../core/api/generated/models/app-au
 import { Session } from '../../core/auth/session';
 import { describeError } from '../../core/errors/describe-error';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 
 // Apps this page signs in, by client_id. The API decides which redirect URIs
 // each one may use; this only names the app to the user.
@@ -65,7 +65,7 @@ export function callbackUrl(authorization: AppAuthorizationResponse, state: stri
  */
 @Component({
   selector: 'app-authorize-app',
-  imports: [Button, ErrorState],
+  imports: [MatButton, ErrorState],
   template: `
     @if (!request()) {
       <h1>This sign-in link is not valid</h1>
@@ -89,8 +89,10 @@ export function callbackUrl(authorization: AppAuthorizationResponse, state: stri
         <app-error-state [error]="description" [retryable]="false" />
       }
       <div class="actions">
-        <button appButton type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
-        <button appButton type="button" variant="primary" [disabled]="busy()" (click)="approve()">
+        <button matButton="outlined" type="button" [disabled]="busy()" (click)="cancel()">
+          Cancel
+        </button>
+        <button matButton="filled" type="button" [disabled]="busy()" (click)="approve()">
           Allow
         </button>
       </div>

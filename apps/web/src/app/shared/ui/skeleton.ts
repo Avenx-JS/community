@@ -16,12 +16,19 @@ import { Component, computed, input } from '@angular/core';
     :host {
       display: grid;
       gap: var(--space-3);
+      padding: var(--space-6);
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 20px;
+      background: var(--mat-sys-surface);
     }
     span {
       block-size: 1rem;
-      border-radius: var(--radius-sm);
-      background: var(--color-border);
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container-high);
       animation: pulse 1.6s ease-in-out infinite alternate;
+    }
+    span:first-child {
+      inline-size: 40%;
     }
     span:last-child:not(:only-child) {
       inline-size: 60%;

@@ -232,15 +232,11 @@ describe('NotificationsPage', () => {
     await settle();
     expect(markAllReadSpy).toHaveBeenCalledTimes(1);
 
-    const dialog = page.querySelector('dialog')!;
-    dialog.showModal = () => dialog.setAttribute('open', '');
-    dialog.close = () => dialog.removeAttribute('open');
-
     button('Clear inbox')!.click();
     await settle();
-    expect(dialog.hasAttribute('open')).toBe(true);
-
-    const confirmButtons = [...dialog.querySelectorAll('button')];
+    const confirmButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button'),
+    ];
     confirmButtons.find((el) => el.textContent.trim() === 'Clear inbox')!.click();
     await settle();
     expect(clearAllSpy).toHaveBeenCalledTimes(1);

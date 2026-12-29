@@ -1,5 +1,6 @@
 import { Component, inject, input } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { authUsernameAvailable } from '../../core/api/generated/fn/auth/auth-username-available';
@@ -10,7 +11,6 @@ import { nameAvailability } from '../../core/forms/name-availability';
 import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 import { emailError, PASSWORD_HINT, passwordError } from './auth-form';
 
 // The rule of the API (auth/dto).
@@ -18,7 +18,7 @@ const USERNAME = /^[a-zA-Z0-9_]{3,50}$/;
 
 @Component({
   selector: 'app-register',
-  imports: [Button, ErrorState, RouterLink, TextField],
+  imports: [MatButton, ErrorState, RouterLink, TextField],
   template: `
     <h1>Create an account</h1>
     <form class="stack" method="post" novalidate (submit)="$event.preventDefault(); register()">
@@ -52,7 +52,7 @@ const USERNAME = /^[a-zA-Z0-9_]{3,50}$/;
       @if (error(); as description) {
         <app-error-state [error]="description" [retryable]="false" />
       }
-      <button appButton type="submit" variant="primary">
+      <button matButton="filled" type="submit">
         {{ busy() ? 'Creating account…' : 'Create account' }}
       </button>
     </form>

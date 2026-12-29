@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
-import { Button } from '../ui/button';
+import { MatButton } from '@angular/material/button';
+import { Icon } from '../ui/icon';
 
 /** Made by `describeError` in core/errors. */
 export interface ErrorDescription {
@@ -14,27 +15,34 @@ export interface ErrorDescription {
  */
 @Component({
   selector: 'app-error-state',
-  imports: [Button],
+  imports: [Icon, MatButton],
   template: `
+    <app-icon name="error" />
     <div role="alert">
       <p>{{ error().message }}</p>
     </div>
     @if (error().canRetry && retryable()) {
-      <button appButton type="button" (click)="retry.emit()">Try again</button>
+      <button matButton type="button" (click)="retry.emit()">Try again</button>
     }
   `,
   styles: `
     :host {
+      --mat-button-text-label-text-color: currentcolor;
+      --mat-button-text-state-layer-color: currentcolor;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
       gap: var(--space-3);
       padding: var(--space-3) var(--space-4);
-      border: 1px solid var(--color-danger);
-      border-radius: var(--radius-sm);
-      background: var(--color-danger-soft);
-      color: var(--color-danger);
+      border-radius: 12px;
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+    div {
+      flex: 1;
+      min-inline-size: 0;
+    }
+    button {
+      flex: none;
     }
   `,
 })

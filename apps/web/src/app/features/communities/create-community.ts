@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { communitiesCreate } from '../../core/api/generated/fn/communities/communities-create';
@@ -11,7 +12,6 @@ import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { Toasts } from '../../core/toasts/toasts';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 
 // The rules of the API (communities/dto).
 const NAME = /^[A-Za-z0-9_-]{1,50}$/;
@@ -19,7 +19,7 @@ const MAX_DESCRIPTION = 16_383;
 
 @Component({
   selector: 'app-create-community',
-  imports: [Button, ErrorState, TextField],
+  imports: [MatButton, ErrorState, TextField],
   template: `
     <h1>Create a community</h1>
     <p>Everyone can read and join it. You are its creator and moderate it.</p>
@@ -45,7 +45,7 @@ const MAX_DESCRIPTION = 16_383;
       @if (error(); as description) {
         <app-error-state [error]="description" [retryable]="false" />
       }
-      <button appButton type="submit" variant="primary">
+      <button matButton="filled" type="submit">
         {{ busy() ? 'Creating community…' : 'Create community' }}
       </button>
     </form>

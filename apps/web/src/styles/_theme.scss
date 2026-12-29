@@ -1,0 +1,122 @@
+// The Material theme: colours, type and shape of every component. Material
+// writes them as `--mat-sys-*` custom properties, with `light-dark()` for both
+// themes, so `color-scheme` alone decides which one applies.
+//
+// The palette in _theme-colors.scss is generated from the colour of the logo:
+//   ng generate @angular/material:theme-color --primary-color="#4f46e5"
+//     --tertiary-color="#c2410c" --is-scss --directory=src/styles/
+
+@use '@angular/material' as mat;
+@use 'theme-colors' as colors;
+
+:root {
+  color-scheme: light dark;
+
+  @include mat.theme(
+    (
+      color: (
+        primary: colors.$primary-palette,
+        tertiary: colors.$tertiary-palette,
+      ),
+      typography: (
+        plain-family: 'Figtree Variable, system-ui, sans-serif',
+        brand-family: 'Figtree Variable, system-ui, sans-serif',
+        medium-weight: 600,
+        bold-weight: 700,
+      ),
+      density: 0,
+    )
+  );
+
+  // Calmer than the generated ones, which tint every surface: grey pages, and
+  // cards that stand out from them in both themes.
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#4f46e5, #bfbcff),
+      primary-container: light-dark(#e4e3ff, #35336a),
+      on-primary-container: light-dark(#372fa8, #e0dfff),
+      secondary-container: light-dark(#e4e3ff, #35336a),
+      on-secondary-container: light-dark(#372fa8, #e0dfff),
+      surface: light-dark(#ffffff, #1b1b22),
+      on-surface: light-dark(#191a23, #e8e7ef),
+      on-surface-variant: light-dark(#565766, #b2b1c0),
+      outline: light-dark(#7a7a8c, #8d8c9c),
+      outline-variant: light-dark(#dfdfe9, #34343f),
+      // Figtree is wide enough without the extra space meant for Roboto.
+      body-large-tracking: 0,
+      body-medium-tracking: 0,
+      body-small-tracking: 0,
+      label-large-tracking: 0,
+      title-medium-tracking: 0,
+      surface-container-lowest: light-dark(#ffffff, #15151b),
+      surface-container-low: light-dark(#ffffff, #1b1b22),
+      surface-container: light-dark(#f1f1f7, #23232c),
+      surface-container-high: light-dark(#ebebf3, #2a2a34),
+      surface-container-highest: light-dark(#e4e4ee, #33333e),
+    )
+  );
+
+  // The page behind the cards, and what Material has no role for.
+  --app-page: light-dark(#f5f5fa, #111116);
+  --app-warning-container: light-dark(#fdf0d5, #3b2d12);
+  --app-on-warning-container: light-dark(#6f4300, #f7d08a);
+}
+
+// The choice of the user (public/theme.js, layout/theme.ts) over the system.
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+// Set on a Material button for what cannot be undone.
+.danger {
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--mat-sys-error),
+      filled-label-text-color: var(--mat-sys-on-error),
+      filled-state-layer-color: var(--mat-sys-on-error),
+      text-label-text-color: var(--mat-sys-error),
+      text-state-layer-color: var(--mat-sys-error),
+      outlined-label-text-color: var(--mat-sys-error),
+      outlined-state-layer-color: var(--mat-sys-error),
+    )
+  );
+}
+
+:root {
+  @include mat.card-overrides(
+    (
+      outlined-container-color: var(--mat-sys-surface),
+      outlined-container-shape: 20px,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--mat-sys-surface-container-low),
+      container-max-width: 34rem,
+      subhead-size: 1.375rem,
+      subhead-weight: 700,
+      supporting-text-color: var(--mat-sys-on-surface),
+      supporting-text-size: 1rem,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      outlined-container-shape: 12px,
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-shape: 16px,
+      container-color: var(--mat-sys-surface-container-low),
+    )
+  );
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: transparent,
+    )
+  );
+}

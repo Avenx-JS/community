@@ -1,6 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
+import { MatCard } from '@angular/material/card';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   NotificationResponse,
@@ -15,13 +17,14 @@ import {
 import { NotificationsService } from '../../core/notifications/notifications.service';
 import { PushBrowserState, WebPushService } from '../../core/notifications/web-push.service';
 import { Toasts } from '../../core/toasts/toasts';
+import { RelativeTime } from '../../shared/content/relative-time';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
 import { Badge } from '../../shared/ui/badge';
-import { Button } from '../../shared/ui/button';
 import { Choice, ChoiceLinks } from '../../shared/ui/choice-links';
 import { Dialog } from '../../shared/ui/dialog';
+import { Icon, IconName } from '../../shared/ui/icon';
 import { Pager } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
 
@@ -31,6 +34,25 @@ const FILTER_CHOICES: readonly Choice[] = [
   { label: 'All', value: 'all' },
   { label: 'Unread', value: 'unread' },
 ];
+
+const ICONS: Readonly<Record<NotificationResponse['type'], IconName>> = {
+  appeal_decided: 'flag',
+  comment_reply: 'reply',
+  community_moderator_assigned: 'shield_person',
+  community_moderator_left: 'shield_person',
+  community_ownership_assigned: 'shield_person',
+  community_ownership_revoked: 'shield_person',
+  community_ownership_transferred: 'shield_person',
+  community_post: 'article',
+  content_removed: 'delete',
+  mention: 'alternate_email',
+  modmail_message: 'forum',
+  new_follower: 'person_add',
+  post_comment: 'forum',
+  report_resolved: 'flag',
+  restriction_applied: 'warning',
+  restriction_lifted: 'check',
+};
 
 interface InboxEntry {
   readonly item: NotificationResponse;
@@ -45,14 +67,17 @@ interface InboxEntry {
   selector: 'app-notifications-page',
   imports: [
     Badge,
-    Button,
+    MatButton,
     ChoiceLinks,
     DatePipe,
     Dialog,
     EmptyState,
     ErrorState,
+    Icon,
     LoadingState,
+    MatCard,
     Pager,
+    RelativeTime,
     RouterLink,
     Skeleton,
   ],
@@ -65,9 +90,7 @@ interface InboxEntry {
             <span class="dot" aria-hidden="true"></span>
             {{ streamLabel() }}
             @if (notifications.streamStatus() === 'off') {
-              <button appButton variant="quiet" type="button" (click)="notifications.reconnect()">
-                Reconnect
-              </button>
+              <button matButton type="button" (click)="notifications.reconnect()">Reconnect</button>
             }
           </p>
         }
@@ -75,16 +98,16 @@ interface InboxEntry {
       @if (!restricted()) {
         <div class="bulk-actions">
           <button
-            appButton
+            matButton="outlined"
             type="button"
             [disabled]="busy() || notifications.unreadCount() === 0"
             (click)="markAllRead()"
           >
+            <app-icon matButtonIcon name="done_all" />
             Mark all read
           </button>
           <button
-            appButton
-            variant="quiet"
+            matButton
             type="button"
             [disabled]="busy() || (total() === 0 && notifications.unreadCount() === 0)"
             (click)="confirmClear.set(true)"
@@ -133,66 +156,70 @@ interface InboxEntry {
       <app-error-state [error]="describe(error)" (retry)="reload()" />
     } @else if (loaded()) {
       @if (entries().length === 0) {
-        <app-empty-state [message]="emptyMessage()" />
+        <app-empty-state icon="inbox" [message]="emptyMessage()" />
       } @else {
         <ul class="list">
           @for (entry of entries(); track entry.item.id) {
             <li>
-              <article class="item" [class.unread]="entry.item.read_at === null">
-                <div class="item-main">
-                  <div class="item-meta">
-                    @if (entry.item.read_at === null) {
-                      <app-badge>Unread</app-badge>
-                    }
-                    @if (entry.item.community_name; as community) {
-                      <span class="community">c/{{ community }}</span>
-                    }
-                    <time [attr.datetime]="entry.item.created_at">
-                      {{ entry.item.created_at | date: 'medium' }}
-                    </time>
-                  </div>
-                  <p class="summary">{{ entry.view.summary }}</p>
-                  @if (entry.view.detail; as detail) {
-                    <p class="detail">{{ detail }}</p>
-                  }
-                  @if (entry.view.note; as note) {
-                    <p class="note">{{ note }}</p>
-                  }
-                  @if (entry.view.link; as link) {
-                    <p class="target">
-                      <a
-                        [routerLink]="link.commands"
-                        [fragment]="link.fragment"
-                        (click)="openLink($event, entry.item)"
+              <mat-card appearance="outlined">
+                <article class="item" [class.unread]="entry.item.read_at === null">
+                  <app-icon class="kind" [name]="iconOf(entry.item)" />
+                  <div class="item-main">
+                    <div class="item-meta">
+                      @if (entry.item.read_at === null) {
+                        <app-badge tone="accent">Unread</app-badge>
+                      }
+                      @if (entry.item.community_name; as community) {
+                        <span class="community">c/{{ community }}</span>
+                      }
+                      <time
+                        [attr.datetime]="entry.item.created_at"
+                        [title]="entry.item.created_at | date: 'medium'"
                       >
-                        {{ link.label }}
-                      </a>
-                    </p>
-                  }
-                </div>
-                @if (!restricted()) {
-                  <div class="item-actions">
-                    <button
-                      appButton
-                      variant="quiet"
-                      type="button"
-                      [disabled]="pendingId() === entry.item.id"
-                      (click)="toggleRead(entry.item)"
-                    >
-                      {{ entry.item.read_at === null ? 'Mark read' : 'Mark unread' }}
-                    </button>
-                    <button
-                      appButton
-                      variant="quiet"
-                      type="button"
-                      [disabled]="pendingId() === entry.item.id"
-                      (click)="dismiss(entry.item)"
-                    >
-                      Dismiss
-                    </button>
+                        {{ entry.item.created_at | relativeTime }}
+                      </time>
+                    </div>
+                    <p class="summary">{{ entry.view.summary }}</p>
+                    @if (entry.view.detail; as detail) {
+                      <p class="detail">{{ detail }}</p>
+                    }
+                    @if (entry.view.note; as note) {
+                      <p class="note">{{ note }}</p>
+                    }
+                    @if (entry.view.link; as link) {
+                      <p class="target">
+                        <a
+                          [routerLink]="link.commands"
+                          [fragment]="link.fragment"
+                          (click)="openLink($event, entry.item)"
+                        >
+                          {{ link.label }}
+                        </a>
+                      </p>
+                    }
                   </div>
-                }
-              </article>
+                  @if (!restricted()) {
+                    <div class="item-actions">
+                      <button
+                        matButton
+                        type="button"
+                        [disabled]="pendingId() === entry.item.id"
+                        (click)="toggleRead(entry.item)"
+                      >
+                        {{ entry.item.read_at === null ? 'Mark read' : 'Mark unread' }}
+                      </button>
+                      <button
+                        matButton
+                        type="button"
+                        [disabled]="pendingId() === entry.item.id"
+                        (click)="dismiss(entry.item)"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  }
+                </article>
+              </mat-card>
             </li>
           }
         </ul>
@@ -207,88 +234,94 @@ interface InboxEntry {
     }
 
     @if (!restricted()) {
-      <section class="push-card stack" aria-labelledby="push-heading">
-        <h2 id="push-heading">Browser notifications</h2>
-        @if (pushError(); as error) {
-          <app-error-state [error]="error" [retryable]="false" />
-        }
-        @if (pushLoading()) {
-          <app-loading-state label="Checking browser notification settings…">
-            <app-skeleton [lines]="2" />
-          </app-loading-state>
-        } @else if (pushBrowser().support === 'insecure') {
-          <p class="muted">HTTPS is required to turn on browser notifications.</p>
-        } @else if (pushBrowser().support === 'unsupported') {
-          <p class="muted">This browser does not support Web Push notifications.</p>
-        } @else if (pushServer(); as server) {
-          @if (!server.enabled || !server.public_key) {
-            <p class="muted">Browser notifications are not configured on this server.</p>
-          } @else {
-            @if (pushBrowser().permission === 'denied') {
-              <p class="muted">
-                Notifications are blocked in your browser settings. Allow them there if you want
-                browser notifications.
-              </p>
-            } @else if (pushBrowser().subscribed) {
-              <p class="muted">Browser notifications are enabled on this browser.</p>
-              <div>
-                <button appButton type="button" [disabled]="pushBusy()" (click)="disablePush()">
-                  Disable on this browser
-                </button>
-              </div>
+      <mat-card class="push-card" appearance="outlined">
+        <section class="stack" aria-labelledby="push-heading">
+          <h2 id="push-heading">Browser notifications</h2>
+          @if (pushError(); as error) {
+            <app-error-state [error]="error" [retryable]="false" />
+          }
+          @if (pushLoading()) {
+            <app-loading-state label="Checking browser notification settings…">
+              <app-skeleton [lines]="2" />
+            </app-loading-state>
+          } @else if (pushBrowser().support === 'insecure') {
+            <p class="muted">HTTPS is required to turn on browser notifications.</p>
+          } @else if (pushBrowser().support === 'unsupported') {
+            <p class="muted">This browser does not support Web Push notifications.</p>
+          } @else if (pushServer(); as server) {
+            @if (!server.enabled || !server.public_key) {
+              <p class="muted">Browser notifications are not configured on this server.</p>
             } @else {
-              <p class="muted">
-                Optional: get notified about replies, mentions, and updates when this tab is closed.
-                Your browser only asks for permission when you turn this on.
-              </p>
-              <div>
-                <button
-                  appButton
-                  variant="primary"
-                  type="button"
-                  [disabled]="pushBusy()"
-                  (click)="enablePush(server.public_key)"
-                >
-                  Enable browser notifications
-                </button>
+              @if (pushBrowser().permission === 'denied') {
+                <p class="muted">
+                  Notifications are blocked in your browser settings. Allow them there if you want
+                  browser notifications.
+                </p>
+              } @else if (pushBrowser().subscribed) {
+                <p class="muted">Browser notifications are enabled on this browser.</p>
+                <div>
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    [disabled]="pushBusy()"
+                    (click)="disablePush()"
+                  >
+                    Disable on this browser
+                  </button>
+                </div>
+              } @else {
+                <p class="muted">
+                  Optional: get notified about replies, mentions, and updates when this tab is
+                  closed. Your browser only asks for permission when you turn this on.
+                </p>
+                <div>
+                  <button
+                    matButton="filled"
+                    type="button"
+                    [disabled]="pushBusy()"
+                    (click)="enablePush(server.public_key)"
+                  >
+                    Enable browser notifications
+                  </button>
+                </div>
+              }
+            }
+
+            @if (server.items.length > 0) {
+              <div class="devices">
+                <h3>Registered browsers</h3>
+                <ul class="device-list">
+                  @for (subscription of server.items; track subscription.id) {
+                    <li>
+                      <app-icon name="devices" />
+                      <div class="device-meta">
+                        <span class="device-name">
+                          {{ subscription.user_agent || 'Registered browser' }}
+                        </span>
+                        <span class="muted">
+                          {{ subscription.endpoint_origin }} · Added
+                          {{ subscription.created_at | date: 'mediumDate' }}
+                          @if (!subscription.active) {
+                            · Paused until you sign in there again
+                          }
+                        </span>
+                      </div>
+                      <button
+                        matButton
+                        type="button"
+                        [disabled]="pushBusy()"
+                        (click)="removeDevice(subscription.id)"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  }
+                </ul>
               </div>
             }
           }
-
-          @if (server.items.length > 0) {
-            <div class="devices">
-              <h3>Registered browsers</h3>
-              <ul class="device-list">
-                @for (subscription of server.items; track subscription.id) {
-                  <li>
-                    <div class="device-meta">
-                      <span class="device-name">
-                        {{ subscription.user_agent || 'Registered browser' }}
-                      </span>
-                      <span class="muted">
-                        {{ subscription.endpoint_origin }} · Added
-                        {{ subscription.created_at | date: 'mediumDate' }}
-                        @if (!subscription.active) {
-                          · Paused until you sign in there again
-                        }
-                      </span>
-                    </div>
-                    <button
-                      appButton
-                      variant="quiet"
-                      type="button"
-                      [disabled]="pushBusy()"
-                      (click)="removeDevice(subscription.id)"
-                    >
-                      Remove
-                    </button>
-                  </li>
-                }
-              </ul>
-            </div>
-          }
-        }
-      </section>
+        </section>
+      </mat-card>
     }
 
     <app-dialog heading="Clear all notifications?" [(open)]="confirmClear">
@@ -296,11 +329,11 @@ interface InboxEntry {
         Every notification in your inbox—read and unread, including any hidden by a block—will be
         deleted permanently. This cannot be undone.
       </p>
-      <button dialogAction appButton type="button" (click)="confirmClear.set(false)">Cancel</button>
+      <button dialogAction matButton type="button" (click)="confirmClear.set(false)">Cancel</button>
       <button
         dialogAction
-        appButton
-        variant="danger"
+        matButton="filled"
+        class="danger"
         type="button"
         [disabled]="busy()"
         (click)="clearInbox()"
@@ -313,7 +346,7 @@ interface InboxEntry {
   styles: `
     :host {
       display: block;
-      max-inline-size: 52rem;
+      max-inline-size: 50rem;
       margin-inline: auto;
     }
     .page-head {
@@ -323,130 +356,120 @@ interface InboxEntry {
       justify-content: space-between;
       gap: var(--space-3) var(--space-4);
     }
-    .title-group {
-      display: grid;
-      gap: var(--space-1);
-    }
     .live-status {
       display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.875rem;
     }
     .dot {
       inline-size: 0.5rem;
       block-size: 0.5rem;
-      border-radius: var(--radius-full);
-      background: var(--color-control);
+      border-radius: 50%;
+      background: var(--mat-sys-outline);
     }
     .live-status[data-status='live'] .dot {
-      background: var(--color-accent);
+      background: light-dark(#1a8245, #6fd495);
     }
-    .bulk-actions {
+    .bulk-actions,
+    .item-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-2);
+      gap: var(--space-1);
     }
-    .notice {
-      padding: var(--space-3) var(--space-4);
-      border-radius: var(--radius-sm);
-      background: var(--color-warning-soft);
-      color: var(--color-warning);
-    }
-    .list {
+    .list,
+    .device-list {
       display: grid;
       gap: var(--space-3);
       padding: 0;
       list-style: none;
     }
     .item {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: start;
-      justify-content: space-between;
-      gap: var(--space-3) var(--space-4);
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--space-2) var(--space-4);
       padding: var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
+      border-radius: inherit;
     }
     .item.unread {
-      border-inline-start: 4px solid var(--color-accent);
-      background: var(--color-accent-soft);
+      background: color-mix(in srgb, var(--mat-sys-primary) 7%, transparent);
+    }
+    .kind {
+      align-self: start;
+      padding: 0.625rem;
+      border-radius: 50%;
+      background: var(--mat-sys-surface-container-high);
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .unread .kind {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
     }
     .item-main {
       display: grid;
-      flex: 1 1 18rem;
-      min-inline-size: 0;
       gap: var(--space-1);
+    }
+    .item-actions {
+      grid-column: 2;
+      margin-inline-start: calc(-1 * var(--space-3));
     }
     .item-meta {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.875rem;
     }
-    .community {
-      font-weight: var(--weight-medium);
-    }
+    .community,
     .summary {
-      font-weight: var(--weight-medium);
+      font-weight: 600;
+    }
+    .detail,
+    .note,
+    .muted {
+      color: var(--mat-sys-on-surface-variant);
     }
     .detail,
     .note {
-      color: var(--color-muted);
       overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
-    .target a {
-      display: inline-flex;
-      align-items: center;
-      min-block-size: var(--control-size);
-    }
-    .item-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-1);
-    }
     .push-card {
-      margin-block-start: var(--space-4);
-      padding: var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-    }
-    .muted {
-      color: var(--color-muted);
+      margin-block-start: var(--space-8);
+      padding: var(--space-6);
     }
     .devices {
       display: grid;
-      gap: var(--space-2);
-    }
-    .device-list {
-      display: grid;
-      gap: var(--space-2);
-      padding: 0;
-      list-style: none;
+      gap: var(--space-3);
     }
     .device-list li {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-      padding-block-start: var(--space-2);
-      border-block-start: 1px solid var(--color-border);
+      gap: var(--space-3);
+      padding-block-start: var(--space-3);
+      border-block-start: 1px solid var(--mat-sys-outline-variant);
     }
     .device-meta {
       display: grid;
+      flex: 1;
       min-inline-size: 0;
+      font-size: 0.9375rem;
     }
     .device-name {
+      font-weight: 600;
       overflow-wrap: anywhere;
+    }
+    @media (min-width: 48rem) {
+      .item {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+      }
+      .item-actions {
+        grid-column: 3;
+        align-items: start;
+      }
     }
   `,
 })
@@ -575,6 +598,11 @@ export class NotificationsPage {
         }
       });
     });
+  }
+
+  protected iconOf({ type }: NotificationResponse): IconName {
+    // A newer API may know more types.
+    return ICONS[type] ?? 'info';
   }
 
   protected reload(): void {

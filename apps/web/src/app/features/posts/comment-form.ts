@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Api } from '../../core/api/generated/api';
 import { postsAddComment } from '../../core/api/generated/fn/posts/posts-add-comment';
 import { CommentResponse } from '../../core/api/generated/models';
@@ -15,7 +16,6 @@ import { describeError } from '../../core/errors/describe-error';
 import { RulesConsent } from '../../core/rules/rules-consent';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 
 // The rule of the API (CreateCommentDto).
 const MAX_LENGTH = 16_383;
@@ -23,7 +23,7 @@ const MAX_LENGTH = 16_383;
 /** Writes a comment on a post, or a reply to a comment. */
 @Component({
   selector: 'app-comment-form',
-  imports: [Button, ErrorState, TextField],
+  imports: [MatButton, ErrorState, TextField],
   template: `
     <form class="stack" method="post" novalidate (submit)="$event.preventDefault(); publish()">
       <app-text-field
@@ -38,16 +38,19 @@ const MAX_LENGTH = 16_383;
         <app-error-state [error]="error" [retryable]="false" />
       }
       <div class="actions">
-        <button appButton type="submit" variant="primary">
+        <button matButton="filled" type="submit">
           {{ busy() ? 'Publishing…' : 'Publish' }}
         </button>
         @if (cancellable()) {
-          <button appButton type="button" variant="quiet" (click)="cancelled.emit()">Cancel</button>
+          <button matButton type="button" (click)="cancelled.emit()">Cancel</button>
         }
       </div>
     </form>
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;

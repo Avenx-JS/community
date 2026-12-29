@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { MatIconButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { Api } from '../api/generated/api';
 import { commentsCastVote } from '../api/generated/fn/comments/comments-cast-vote';
@@ -9,7 +10,6 @@ import { loginUrl } from '../auth/guards';
 import { Session } from '../auth/session';
 import { describeError } from '../errors/describe-error';
 import { RulesConsent } from '../rules/rules-consent';
-import { Button } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 
 export type VoteValue = -1 | 1;
@@ -45,12 +45,11 @@ function describeCount(count: number, singular: string) {
  */
 @Component({
   selector: 'app-vote-buttons',
-  imports: [Button, Icon],
+  imports: [Icon, MatIconButton],
   template: `
     <div class="votes" role="group" [attr.aria-label]="label()">
       <button
-        appButton
-        variant="quiet"
+        matIconButton
         type="button"
         aria-label="Upvote"
         [attr.aria-pressed]="wanted() === 1"
@@ -64,10 +63,10 @@ function describeCount(count: number, singular: string) {
         <span class="visually-hidden">{{ upvotes().full }}</span>
       </span>
       <button
-        appButton
-        variant="quiet"
+        matIconButton
         type="button"
         aria-label="Downvote"
+        data-vote="down"
         [attr.aria-pressed]="wanted() === -1"
         [disabled]="disabled()"
         (click)="cast(-1)"
@@ -84,32 +83,41 @@ function describeCount(count: number, singular: string) {
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .votes {
       display: inline-flex;
       align-items: center;
-      gap: var(--space-1);
+      padding-inline-end: var(--space-3);
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container);
     }
     button {
-      min-inline-size: var(--control-size);
-      padding-inline: var(--space-2);
-      color: var(--color-muted);
+      --mat-icon-button-state-layer-size: 40px;
+      --mat-icon-button-icon-size: 20px;
+      --mat-icon-button-icon-color: var(--mat-sys-on-surface-variant);
+      padding: 10px;
     }
     button[aria-pressed='true'] {
-      background: var(--color-accent-soft);
-      color: var(--color-link);
+      --mat-icon-button-icon-color: var(--mat-sys-primary);
+    }
+    button[data-vote='down'][aria-pressed='true'] {
+      --mat-icon-button-icon-color: var(--mat-sys-tertiary);
     }
     .count {
-      min-inline-size: 2ch;
-      font-weight: var(--weight-medium);
+      min-inline-size: 1ch;
+      font-size: 0.875rem;
       font-variant-numeric: tabular-nums;
+      font-weight: 650;
     }
     .count[data-kind='up'] {
-      margin-inline-end: var(--space-2);
+      margin-inline-end: var(--space-1);
     }
     .error {
       margin-block-start: var(--space-1);
-      color: var(--color-danger);
-      font-size: var(--text-sm);
+      color: var(--mat-sys-error);
+      font-size: 0.875rem;
     }
   `,
 })

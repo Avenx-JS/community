@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { authResetPassword } from '../../core/api/generated/fn/auth/auth-reset-password';
@@ -8,12 +9,11 @@ import { failureOf } from '../../core/errors/api-error';
 import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 import { PASSWORD_HINT, passwordError } from './auth-form';
 
 @Component({
   selector: 'app-reset-password',
-  imports: [Button, ErrorState, RouterLink, TextField],
+  imports: [MatButton, ErrorState, RouterLink, TextField],
   template: `
     <h1>Choose a new password</h1>
     <div role="status">
@@ -44,7 +44,7 @@ import { PASSWORD_HINT, passwordError } from './auth-form';
         @if (error(); as description) {
           <app-error-state [error]="description" [retryable]="false" />
         }
-        <button appButton type="submit" variant="primary">
+        <button matButton="filled" type="submit">
           {{ busy() ? 'Saving…' : 'Save password' }}
         </button>
       </form>

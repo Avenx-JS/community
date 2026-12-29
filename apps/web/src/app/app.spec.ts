@@ -74,9 +74,13 @@ describe('App', () => {
     TestBed.resetTestingModule();
     const user = await open('/', 'sam');
     const account = user.querySelector('[aria-label=Account]')!;
-    expect(account.textContent).toContain('sam');
-    expect(account.querySelector('button')?.textContent).toBe('Sign out');
-    expect(account.querySelector('a')?.getAttribute('href')).toBe('/users/sam');
+    const menu = account.querySelector('button')!;
+    expect(menu.getAttribute('aria-label')).toBe('Account of sam');
+    menu.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const items = [...document.querySelectorAll('[role=menu] [role=menuitem]')];
+    expect(items.map((item) => item.textContent.trim())).toEqual(['sam', 'Sign out']);
+    expect(items[0].getAttribute('href')).toBe('/users/sam');
     expect(account.querySelector('a[href^="/auth/"]')).toBeNull();
   });
 

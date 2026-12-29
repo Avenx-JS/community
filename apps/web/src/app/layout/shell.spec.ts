@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { provideRouter, Router } from '@angular/router';
 import { provideApi } from '../core/api/provide-api';
 import { Account } from '../core/auth/account';
@@ -43,8 +44,11 @@ describe('Shell', () => {
 
   async function open(url = '/') {
     TestBed.configureTestingModule({
+      // Compiled first, because of the dialog in its @defer block.
+      imports: [Shell],
       providers: [
         provideApi(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         provideRouter([
           { path: '', pathMatch: 'full', component: First },
           { path: 'second', component: Second },
@@ -62,6 +66,7 @@ describe('Shell', () => {
         { provide: WebPushService, useValue: { releaseBrowser } },
       ],
     });
+    await TestBed.compileComponents();
     const fixture = TestBed.createComponent(Shell);
     page = fixture.nativeElement as HTMLElement;
     // Only elements in the document can have the focus.
@@ -75,8 +80,29 @@ describe('Shell', () => {
     return { fixture, go };
   }
 
-  const entries = () => [...page.querySelectorAll('nav a')].map((link) => link.textContent);
-  const toggle = () => page.querySelector<HTMLButtonElement>('[aria-controls=menu]')!;
+  const entries = () =>
+    [...page.querySelectorAll('nav a:not(.inbox) .label')].map((label) => label.textContent);
+  const settle = async (fixture: { whenStable(): Promise<unknown> }) => {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+  };
+  // The menus open in an overlay, outside of the page.
+  const menuItems = () => [
+    ...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [mat-menu-item]'),
+  ];
+  const openMenu = async (
+    fixture: { whenStable(): Promise<unknown> },
+    trigger: string,
+  ): Promise<HTMLElement[]> => {
+    page.querySelector<HTMLElement>(trigger)!.click();
+    await settle(fixture);
+    return menuItems();
+  };
+  const clickSignOut = async (fixture: { whenStable(): Promise<unknown> }) => {
+    const items = await openMenu(fixture, '[aria-label=Account] button');
+    items.find((item) => item.textContent.includes('Sign out'))!.click();
+    await settle(fixture);
+  };
 
   it('shows moderation and administration only to those who can use them', async () => {
     const { fixture } = await open();
@@ -88,13 +114,12 @@ describe('Shell', () => {
     moderates.set(false);
     isAdmin.set(true);
     await fixture.whenStable();
-    expect(entries()).toEqual(['Home', 'Communities', 'Administration']);
+    expect(entries()).toEqual(['Home', 'Communities', 'Admin']);
   });
 
-  it('shows the notifications link and unread count in the header only when signed in', async () => {
+  it('shows the notifications link and unread count only when signed in', async () => {
     const { fixture } = await open();
     expect(page.querySelector('.inbox')).toBeNull();
-    expect(toggle().getAttribute('aria-label')).toBeNull();
 
     user.set({ id: 'u-1', username: 'sam' });
     unreadCount.set(1);
@@ -102,13 +127,12 @@ describe('Shell', () => {
     const inbox = page.querySelector<HTMLAnchorElement>('.inbox')!;
     expect(inbox.getAttribute('href')).toBe('/notifications');
     expect(inbox.getAttribute('aria-label')).toBe('Notifications, 1 unread notification');
-    expect(inbox.querySelector('.count')?.textContent.trim()).toBe('1');
-    expect(toggle().getAttribute('aria-label')).toBe('Menu, 1 unread notification');
+    expect(inbox.querySelector('.mat-badge-content')?.textContent.trim()).toBe('1');
 
     unreadCount.set(120);
     await fixture.whenStable();
     expect(inbox.getAttribute('aria-label')).toBe('Notifications, 120 unread notifications');
-    expect(inbox.querySelector('.count')?.textContent.trim()).toBe('99+');
+    expect(inbox.querySelector('.mat-badge-content')?.textContent.trim()).toBe('99+');
   });
 
   it('marks the entry of the open page', async () => {
@@ -132,28 +156,13 @@ describe('Shell', () => {
     expect(page.querySelector('app-avatar')?.textContent.trim()).toBe('S');
   });
 
-  it('opens the menu, and closes it on Escape and on navigation', async () => {
-    const { fixture, go } = await open();
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
-    toggle().click();
-    await fixture.whenStable();
-    expect(toggle().getAttribute('aria-expanded')).toBe('true');
-
-    const link = page.querySelector<HTMLElement>('nav a')!;
-    link.focus();
-    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await fixture.whenStable();
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(toggle());
-
-    toggle().click();
-    await go('/second');
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
-
-    toggle().click();
-    await go('/second');
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(toggle());
+  it('leads to the profile from the menu of the account', async () => {
+    user.set({ id: 'u-1', username: 'sam' });
+    const { fixture } = await open();
+    const [profile, signOutItem] = await openMenu(fixture, '[aria-label=Account] button');
+    expect(profile.textContent).toContain('sam');
+    expect(profile.getAttribute('href')).toBe('/users/sam');
+    expect(signOutItem.textContent).toContain('Sign out');
   });
 
   it('moves the focus to a new page, but not for a change of the query or at the start', async () => {
@@ -183,17 +192,23 @@ describe('Shell', () => {
   });
 
   it('remembers the chosen theme, and forgets it for the one of the system', async () => {
-    await open();
-    const select = page.querySelector('select')!;
-    expect(select.value).toBe('system');
-    const choose = (value: string) => {
-      select.value = value;
-      select.dispatchEvent(new Event('change'));
-    };
-    choose('dark');
+    const { fixture } = await open();
+    const checked = (items: HTMLElement[]) =>
+      items
+        .filter((item) => item.getAttribute('aria-checked') === 'true')
+        .map((item) => item.textContent.trim());
+    let items = await openMenu(fixture, '[aria-label=Theme]');
+    expect(items.map((item) => item.textContent.trim())).toEqual(['System', 'Light', 'Dark']);
+    expect(checked(items)).toEqual(['System']);
+    items[2].click();
+    await settle(fixture);
     expect(document.documentElement.dataset['theme']).toBe('dark');
     expect(localStorage.getItem('theme')).toBe('dark');
-    choose('system');
+
+    items = await openMenu(fixture, '[aria-label=Theme]');
+    expect(checked(items)).toEqual(['Dark']);
+    items[0].click();
+    await settle(fixture);
     expect(document.documentElement.dataset['theme']).toBeUndefined();
     expect(localStorage.getItem('theme')).toBeNull();
   });
@@ -201,17 +216,18 @@ describe('Shell', () => {
   it('starts with the theme that theme.js has applied', async () => {
     document.documentElement.dataset['theme'] = 'dark';
     await open();
-    expect(page.querySelector('select')!.value).toBe('dark');
+    expect(page.querySelector('[aria-label=Theme] app-icon')?.getAttribute('data-icon')).toBe(
+      'dark_mode',
+    );
   });
 
   it('turns off browser notifications before the session ends', async () => {
     user.set({ id: 'u-1', username: 'sam' });
-    await open();
+    const { fixture } = await open();
     let released!: () => void;
     releaseBrowser.mockReturnValueOnce(new Promise<void>((resolve) => (released = resolve)));
 
-    page.querySelector<HTMLButtonElement>('[aria-label=Account] button')!.click();
-    await new Promise((resolve) => setTimeout(resolve));
+    await clickSignOut(fixture);
     expect(releaseBrowser).toHaveBeenCalledTimes(1);
     expect(signOut).not.toHaveBeenCalled();
 
@@ -223,20 +239,13 @@ describe('Shell', () => {
   it('confirms signing out, and offers to try again when it fails', async () => {
     user.set({ id: 'u-1', username: 'sam' });
     const { fixture } = await open();
-    const button = () => page.querySelector<HTMLButtonElement>('[aria-label=Account] button')!;
     signOut.mockRejectedValueOnce(new Error());
-    button().click();
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
+    await clickSignOut(fixture);
     expect(page.querySelector('app-error-state button')?.textContent).toBe('Try again');
-    expect(page.querySelector('app-toast-region')?.textContent.trim()).toBe('');
+    expect(document.querySelector('app-toast')).toBeNull();
 
-    button().click();
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
+    await clickSignOut(fixture);
     expect(page.querySelector('app-error-state')).toBeNull();
-    expect(page.querySelector('app-toast-region [role=status]')?.textContent).toContain(
-      'You are signed out.',
-    );
+    expect(document.querySelector('app-toast')?.textContent).toContain('You are signed out.');
   });
 });

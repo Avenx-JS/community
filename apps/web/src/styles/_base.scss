@@ -16,50 +16,40 @@ html {
   text-size-adjust: 100%;
 }
 
-// The page behind an open dialog stays where it is.
-html:has(dialog[open]) {
-  overflow: hidden;
-}
-
 body {
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--font-body);
-  font-size: var(--text-md);
-  line-height: var(--leading-body);
+  background: var(--app-page);
+  color: var(--mat-sys-on-surface);
+  font: 400 1rem / 1.55 var(--mat-sys-body-large-font);
   overflow-wrap: break-word;
 }
 
 h1,
 h2,
 h3 {
-  line-height: var(--leading-tight);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
   text-wrap: balance;
 }
 
 h1 {
-  font-size: var(--text-xl);
+  font-size: 1.875rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 h2 {
-  font-size: var(--text-lg);
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
 h3 {
-  font-size: var(--text-md);
+  font-size: 1rem;
+  font-weight: 650;
 }
 
 a {
-  color: var(--color-link);
+  color: var(--mat-sys-primary);
   text-underline-offset: 0.15em;
-}
-
-button,
-input,
-select,
-textarea {
-  color: inherit;
-  font: inherit;
 }
 
 img {
@@ -67,13 +57,32 @@ img {
   max-inline-size: 100%;
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-focus);
+// Stronger than the components, which leave the focus to a faint shade. A text
+// field shows it with its own outline.
+html :focus-visible:not(.mat-mdc-input-element) {
+  outline: 3px solid var(--mat-sys-primary);
   outline-offset: 2px;
 }
 
+// Not on a baseline, which would push the icon down.
+.mat-mdc-icon-button > app-icon,
+.mat-mdc-icon-button > app-avatar {
+  display: flex;
+}
+
+// 24 pixels, as Material has them: the icon is 1.25em.
+.mat-mdc-icon-button > app-icon {
+  font-size: calc(var(--mat-icon-button-icon-size, 24px) / 1.25);
+}
+
+// Fields stand out from the page like cards do.
+.mat-mdc-form-field .mdc-text-field--outlined {
+  border-radius: 12px;
+  background: var(--mat-sys-surface);
+}
+
 // Headings and <main> get the focus after navigation, but are not controls.
-[tabindex='-1']:focus-visible {
+html [tabindex='-1']:focus-visible:not([role^='menuitem']) {
   outline: none;
 }
 
@@ -91,11 +100,38 @@ img {
   margin-block-start: var(--space-4);
 }
 
-// Set on the host of a page with a form or a short text.
+// Set on the host of a page with a form or a short text: a card of its own.
 .narrow-page {
   display: block;
-  max-inline-size: 28rem;
+  max-inline-size: 30rem;
   margin-inline: auto;
+  padding: var(--space-6) var(--space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 28px;
+  background: var(--mat-sys-surface);
+
+  @media (min-width: 40rem) {
+    margin-block-start: var(--space-8);
+    padding: var(--space-8);
+  }
+
+  // The one button that sends the form.
+  form > button[type='submit'] {
+    inline-size: 100%;
+  }
+}
+
+// Something to know before going on, in the colours of a warning.
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border-radius: 12px;
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+
+  a {
+    color: inherit;
+    font-weight: 600;
+  }
 }
 
 // Read by screen readers only, such as the unit after a number.

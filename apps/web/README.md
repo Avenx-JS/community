@@ -158,20 +158,27 @@ the script that applies the theme is a file, `public/theme.js`.
 
 ## Design
 
-We build our own components on native HTML, with Angular Aria and the CDK for what
-HTML lacks. [Components of the web client](../../docs/architecture/web-components.md)
+We use [Angular Material](https://material.angular.dev/) with our own theme on top.
+[Components of the web client](../../docs/architecture/web-components.md)
 has the reasons.
 
 ### Tokens and themes
 
-`src/styles/_tokens.scss` defines colours, typography, spacing, radii and shadows as
-CSS custom properties. **Components use tokens only**, never a colour value:
-`color: var(--color-muted)`.
+`src/styles/_theme.scss` sets the colours, typography and shapes of Material, and the
+few places where we differ from it. Material emits them as CSS custom properties.
+**Components use these only**, never a colour value: `color: var(--mat-sys-on-surface-variant)`.
+`_tokens.scss` adds what Material has no name for: spacing (`--space-*`), the sizes of
+the frame and some colours (`--app-*`).
 
+- Change the look of a Material component with its `mat.*-overrides` mixin in
+  `_theme.scss`, not with CSS on its inner classes, which may change in any version.
+- `_theme-colors.scss` is generated: `ng generate @angular/material:theme-color`.
+- The font (Figtree) comes with the build from `@fontsource-variable/figtree`, because
+  the Content Security Policy allows no other origin.
 - The theme follows the system. The user can override it in the header, which sets
   `data-theme` on `<html>` and is remembered in the browser.
 - A new colour gets a value in both themes. It needs a contrast of 4.5:1 for text and
-  3:1 for controls; the comment in the file says against what.
+  3:1 for controls.
 - Sizes are in `rem`, so that the font size set in the browser applies.
 
 ### Pages
@@ -183,7 +190,7 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
   shell moves the focus to the heading, so that screen readers announce the page.
 - `stack` (even distance between children) and `narrow-page` (forms, short texts) are
   classes for the host: `host: { class: 'narrow-page stack' }`.
-- A feature adds its navigation entry in `layout/header.ts`, together with its first
+- A feature adds its navigation entry in `layout/navigation.ts`, together with its first
   page.
 - Every page works from a width of 320 px.
 - What a page shows by choice (sort, source, page) lives in the query parameters,
@@ -198,16 +205,19 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
 
 ### Shared components
 
+Take buttons, cards, menus and progress bars from Material directly: `matButton="filled"`
+for the main action, `outlined`, `tonal` or plain `matButton` for others, and the class
+`danger` for what destroys something. For the rest there is:
+
 | Component | For |
 | --- | --- |
-| `<button appButton>`, `<a appButton>` | Buttons; `variant` is `secondary`, `primary`, `danger` or `quiet` |
-| `<app-text-field>` | A field with label, hint and error; `rows` makes it a text area |
-| `<app-dialog>` | A modal dialog |
-| `<app-avatar>` | The picture of a user or community; `MediaUrls` (`core/api`) gives the address |
+| `<app-text-field>` | A Material form field with label, hint and error; `rows` makes it a text area |
+| `<app-dialog>` | A Material dialog, written in the template of its page and opened with `[(open)]` |
+| `<app-avatar>` | The picture of a user or community; `MediaUrls` (`core/api`) gives the address. Without one, the first letter on a colour made from the name |
 | `<app-loading-state>` with `<app-skeleton>` inside | Content that is loading |
 | `<app-empty-state>`, `<app-error-state>` | An empty list; a failure |
-| `<app-badge>` | A short label; `tone` is `neutral`, `danger` or `warning` |
-| `<app-icon>` | A Material Symbols icon (Apache 2.0) in the text colour, always decorative; `filled` for a chosen state. Add a name by copying its paths from `@material-symbols/svg-400`, not by installing an icon font |
+| `<app-badge>` | A short label; `tone` is `neutral`, `accent`, `danger` or `warning` |
+| `<app-icon>` | A Material Symbols icon (Apache 2.0) in the text colour, always decorative; `filled` for a chosen state. Add a name by copying its paths from `@material-symbols/svg-400`, not by installing an icon font. In a Material button it needs `matButtonIcon`, in a menu `matMenuItemIcon` |
 | `<app-byline>` | Author and time of a post or comment; "deleted user" without an author |
 | `<app-post-labels>` | The badges of a post (removed, NSFW, spoiler, pinned, locked, flair); `isCovered()` says whether its content stays hidden until asked for |
 | `<app-choice-links>` | Links that set one query parameter, the current one marked |
@@ -215,7 +225,7 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
 | `<app-vote-buttons>` (`core/votes`) | Thumbs up and down on a post or comment, each with its own count (`1.2K`, the exact number for screen readers): shown at once, taken back if the API refuses |
 | `<app-post-card>` (`core/posts`) | A post in a list; `post-order.ts` next to it has the orders of such a list and reads them from the query |
 
-`inject(Toasts).show('Post saved.')` (`core/toasts`) confirms something briefly. Errors
+`inject(Toasts).show('Post saved.')` (`core/toasts`) confirms something briefly, in a Material snack bar. Errors
 belong next to the action instead, where they stay.
 
 Add a component when a feature needs it, and check it with the keyboard, in both
