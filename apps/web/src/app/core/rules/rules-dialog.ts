@@ -38,7 +38,7 @@ import { RulesConsent } from './rules-consent';
             The rules have changed in the meantime. Please read the new version.
           </p>
         } @else {
-          <p>Accept the rules to vote and comment here. If they change, we ask you again.</p>
+          <p>Accept the rules to join, vote and comment here. If they change, we ask you again.</p>
         }
         <ol>
           @for (rule of rules.value().items; track rule.position) {

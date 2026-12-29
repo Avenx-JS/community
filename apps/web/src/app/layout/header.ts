@@ -259,6 +259,7 @@ export class Header {
   // A feature adds its entry here together with its first page.
   protected readonly entries = computed((): NavigationEntry[] => [
     { label: 'Home', path: '/' },
+    { label: 'Communities', path: '/communities' },
     ...(this.account.moderates() ? [{ label: 'Moderation', path: '/moderation' }] : []),
     ...(this.account.isAdmin() ? [{ label: 'Administration', path: '/admin' }] : []),
   ]);

@@ -3654,11 +3654,14 @@ when a schema property degrades to an untyped object.
 
 ## Communities
 
-`GET /communities` returns a page of communities in a stable order
-(`created_at` descending, then `id` descending). It accepts:
+`GET /communities` returns a page of communities in a stable order. It accepts:
 
 - `search`: optional, up to 100 characters; case-insensitive substring match
   against the community name and description.
+- `sort`: optional. `new` (default) is `created_at` descending, then `id` descending;
+  `name` is alphabetical; `members` puts the communities with the most members first.
+  The member count of a private community is for its members only, so `members`
+  lists private communities last, newest first, whatever their size.
 - `page`: optional, one-based page number (default `1`).
 - `limit`: optional page size from `1` to `100` (default `20`).
 

@@ -69,15 +69,15 @@ describe('Shell', () => {
 
   it('shows moderation and administration only to those who can use them', async () => {
     const { fixture } = await open();
-    expect(entries()).toEqual(['Home']);
+    expect(entries()).toEqual(['Home', 'Communities']);
     user.set({ id: 'u-1', username: 'sam' });
     moderates.set(true);
     await fixture.whenStable();
-    expect(entries()).toEqual(['Home', 'Moderation']);
+    expect(entries()).toEqual(['Home', 'Communities', 'Moderation']);
     moderates.set(false);
     isAdmin.set(true);
     await fixture.whenStable();
-    expect(entries()).toEqual(['Home', 'Administration']);
+    expect(entries()).toEqual(['Home', 'Communities', 'Administration']);
   });
 
   it('marks the entry of the open page', async () => {

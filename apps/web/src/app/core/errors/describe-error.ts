@@ -57,6 +57,7 @@ const FORBIDDEN_REASONS: Readonly<Record<string, string>> = {
   community_rules_not_accepted: 'You have to accept the rules of this community first.',
   // The API does not say who blocked whom, and neither do we.
   user_blocked: 'This is not possible because one of you has blocked the other.',
+  join_request_required: 'You have to ask to join this community. Reload the page to do so.',
   private_community: 'Only members of this community can see this.',
 };
 

@@ -84,7 +84,8 @@ export class CommunitiesController {
   @ApiOperation({
     summary: 'List communities',
     description:
-      'Newest first, then by ID descending. Private communities are listed ' +
+      'Newest first by default, then by ID descending; sort chooses another ' +
+      'order. Private communities are listed ' +
       '(name and description are public); nsfw ones only for a caller ' +
       'whose show_nsfw preference is on. An invalid token reads as anonymous.',
   })

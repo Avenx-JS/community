@@ -6,10 +6,10 @@ import { Session } from '../../core/auth/session';
 import { AccountNotices } from '../../core/errors/account-notices';
 import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
+import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
 import { Button } from '../../shared/ui/button';
-import { AuthForm, fieldErrors } from './auth-form';
 
 @Component({
   selector: 'app-login',
@@ -52,7 +52,7 @@ import { AuthForm, fieldErrors } from './auth-form';
   `,
   host: { class: 'narrow-page stack' },
 })
-export class Login extends AuthForm {
+export class Login extends SubmitForm {
   private readonly router = inject(Router);
   private readonly notices = inject(AccountNotices);
   protected readonly session = inject(Session);

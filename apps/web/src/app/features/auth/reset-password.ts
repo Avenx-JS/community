@@ -5,10 +5,11 @@ import { Api } from '../../core/api/generated/api';
 import { authResetPassword } from '../../core/api/generated/fn/auth/auth-reset-password';
 import { Session } from '../../core/auth/session';
 import { failureOf } from '../../core/errors/api-error';
+import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
 import { Button } from '../../shared/ui/button';
-import { AuthForm, fieldErrors, PASSWORD_HINT, passwordError } from './auth-form';
+import { PASSWORD_HINT, passwordError } from './auth-form';
 
 @Component({
   selector: 'app-reset-password',
@@ -52,7 +53,7 @@ import { AuthForm, fieldErrors, PASSWORD_HINT, passwordError } from './auth-form
   `,
   host: { class: 'narrow-page stack' },
 })
-export class ResetPassword extends AuthForm {
+export class ResetPassword extends SubmitForm {
   private readonly api = inject(Api);
   private readonly session = inject(Session);
 
