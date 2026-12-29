@@ -200,7 +200,7 @@ describe('Report endpoint (e2e)', () => {
         result = result.filter((report) => report.status === status);
       }
       if (sql.includes('ur.target_type = ?')) {
-        const type = values[parameter++];
+        const type = values[parameter];
         result = result.filter((report) => report.target_type === type);
       }
       const direction = sql.includes('ur.created_at ASC') ? 1 : -1;

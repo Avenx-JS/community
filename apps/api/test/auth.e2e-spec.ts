@@ -1687,7 +1687,7 @@ describe('Auth endpoints (e2e)', () => {
       expect(response.text).toBe('');
       expect(users[0].password_hash).not.toBe(previousHash);
       expect(users[0].password_hash).toMatch(
-        /^\$argon2id\$v=19\$m=19456,p=1,t=2\$/,
+        /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/,
       );
       // The caller's own credentials as well as the other session's.
       for (const token of [first.accessToken, second.accessToken]) {

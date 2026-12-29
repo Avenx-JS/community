@@ -587,7 +587,7 @@ describe('AuditLogService', () => {
   });
 
   it('rolls back the audit row when the caller fails after audit insertion', async () => {
-    let actionInTransaction = false;
+    let actionInTransaction: boolean;
     let auditRows = 0;
     let auditWasInserted = false;
     const connection = {

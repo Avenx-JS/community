@@ -80,8 +80,10 @@ const passwordHashParameters: HashOptions = {
   parallelism: 1,
   hashLength: 32,
 };
+// argon2 writes "t=2,p=1" since 0.45.2 and wrote "p=1,t=2" before. Accounts have
+// hashes of both kinds.
 const argon2HashPattern =
-  /^\$argon2id\$v=19\$m=19456,p=1,t=2\$[A-Za-z0-9+/]{20,24}\$[A-Za-z0-9+/]{40,44}$/;
+  /^\$argon2id\$v=19\$m=19456,(?:t=2,p=1|p=1,t=2)\$[A-Za-z0-9+/]{20,24}\$[A-Za-z0-9+/]{40,44}$/;
 // Non-invertible Argon2id hash matching passwordHashParameters, generated from
 // discarded random bytes so unknown-user logins pay the same verify cost.
 export const DUMMY_PASSWORD_HASH =

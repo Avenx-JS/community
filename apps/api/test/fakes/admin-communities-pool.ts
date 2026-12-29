@@ -153,7 +153,7 @@ export function executeCommunityDirectoryQuery(
       );
     }
     if (flat.includes('creator.username = ?')) {
-      const name = values[at++];
+      const name = values[at];
       rows = rows.filter((row) => user(row.creator_id)?.username === name);
     }
     if (flat.includes('c.deleted_at IS NULL AND c.suspended_at IS NULL')) {

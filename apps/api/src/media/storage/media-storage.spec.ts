@@ -101,20 +101,15 @@ describe('S3MediaStorage', () => {
 
   it('reads an object, and a missing one as null', async () => {
     expect(
-      await new S3MediaStorage(
-        config,
-        respond(200, 'data') as typeof fetch,
-      ).get(key),
+      await new S3MediaStorage(config, respond(200, 'data')).get(key),
     ).toEqual(Buffer.from('data'));
-    expect(
-      await new S3MediaStorage(config, respond(404) as typeof fetch).get(key),
-    ).toBeNull();
+    expect(await new S3MediaStorage(config, respond(404)).get(key)).toBeNull();
   });
 
   it('deletes idempotently', async () => {
     for (const status of [204, 404]) {
       await expect(
-        new S3MediaStorage(config, respond(status) as typeof fetch).delete(key),
+        new S3MediaStorage(config, respond(status)).delete(key),
       ).resolves.toBeUndefined();
     }
   });
@@ -135,7 +130,7 @@ describe('S3MediaStorage', () => {
   it('refuses a key outside the generated shape before any request', async () => {
     const fetcher = respond(200);
     await expect(
-      new S3MediaStorage(config, fetcher as typeof fetch).get('../other'),
+      new S3MediaStorage(config, fetcher).get('../other'),
     ).rejects.toThrow('Invalid media storage key');
     expect(fetcher).not.toHaveBeenCalled();
   });

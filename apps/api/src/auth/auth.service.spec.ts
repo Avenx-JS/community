@@ -212,7 +212,7 @@ describe('AuthService', () => {
     );
     expect(calls[0].sql).not.toContain('role');
     expect(insertedPasswordHash).toMatch(
-      /^\$argon2id\$v=19\$m=19456,p=1,t=2\$/,
+      /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/,
     );
     await expect(
       argon2Verify(insertedPasswordHash, 'correct-horse-battery'),
@@ -259,12 +259,50 @@ describe('AuthService', () => {
     expect(rehashCall?.values[1]).toBe('user-legacy');
     expect(rehashCall?.values[2]).toBe(legacyHash);
     const upgradedHash = rehashCall?.values[0] as string;
-    expect(upgradedHash).toMatch(/^\$argon2id\$v=19\$m=19456,p=1,t=2\$/);
+    expect(upgradedHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     await expect(argon2Verify(upgradedHash, password)).resolves.toBe(true);
     expect(response.user).not.toHaveProperty('password_hash');
     expect(JSON.stringify(response)).not.toContain(legacyHash);
     expect(transactions.commits).toBe(1);
   });
+
+  // argon2 0.45.2 changed the order of the parameters in the hashes it writes.
+  it.each(['p=1,t=2', 't=2,p=1'])(
+    'signs in with a stored hash with the parameters %s, and keeps the hash',
+    async (parameters) => {
+      const password = 'correct-password';
+      const written = await argon2Hash(password, {
+        type: argon2id,
+        version: 0x13,
+        memoryCost: 19 * 1024,
+        timeCost: 2,
+        parallelism: 1,
+      });
+      const user = {
+        id: 'user-1',
+        username: 'sample_user',
+        email: 'sample@example.com',
+        password_hash: written.replace('t=2,p=1', parameters),
+        created_at: new Date('2026-10-22T08:00:00.000Z'),
+      };
+      expect(user.password_hash).toContain(`$m=19456,${parameters}$`);
+      results.push(
+        [[user], []],
+        [[], []],
+        [{ affectedRows: 1 }, []],
+        [{ affectedRows: 1 }, []],
+      );
+
+      const response = await service.login({
+        identifier: 'sample_user',
+        password,
+      });
+      expect(response.user.id).toBe('user-1');
+      expect(calls.some((call) => call.sql.startsWith('UPDATE users'))).toBe(
+        false,
+      );
+    },
+  );
 
   it('rejects incorrect passwords and malformed stored hash formats generically', async () => {
     const argonHash = await argon2Hash('correct-password', {
@@ -812,7 +850,7 @@ describe('AuthService.changePassword', () => {
       'UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?',
     );
     expect(calls[1].values.slice(1)).toEqual([USER_ID, previousHash]);
-    expect(storedHash).toMatch(/^\$argon2id\$v=19\$m=19456,p=1,t=2\$/);
+    expect(storedHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     await expect(argon2Verify(storedHash, NEXT)).resolves.toBe(true);
     expect(events).toEqual([
       'begin',
@@ -1273,7 +1311,7 @@ describe('AuthService password reset', () => {
       storeToken();
       await service.resetPassword(TOKEN, NEW_PASSWORD);
 
-      expect(passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,p=1,t=2\$/);
+      expect(passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
       await expect(argon2Verify(passwordHash, NEW_PASSWORD)).resolves.toBe(
         true,
       );

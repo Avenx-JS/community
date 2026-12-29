@@ -67,7 +67,9 @@ test('an unknown community is not found', async ({ request }) => {
 });
 
 test('a cookie, a token or a forged address does not change a page', async ({ request }) => {
-  const guest = await (await request.get('/')).text();
+  // Angular Material numbers this element per process, not per visitor.
+  const withoutCounter = (page: string) => page.replace(/(id="cdk-live-announcer-)\d+"/, '$1"');
+  const guest = withoutCounter(await (await request.get('/')).text());
   expect(guest).toContain(POST_TITLE);
   const other = await request.get('/', {
     headers: {
@@ -79,7 +81,7 @@ test('a cookie, a token or a forged address does not change a page', async ({ re
       'x-forwarded-prefix': '/evil',
     },
   });
-  expect(await other.text()).toBe(guest);
+  expect(withoutCounter(await other.text())).toBe(guest);
 });
 
 for (const [path, status] of [
