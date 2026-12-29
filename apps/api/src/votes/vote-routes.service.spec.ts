@@ -211,6 +211,12 @@ describe('VotesService vote routes', () => {
       expect(votes.has(key('user-1', type, id))).toBe(false);
       expect(votes.has(key('user-2', type, id))).toBe(true);
       expect(queries[0].sql).toContain('FOR UPDATE');
+      expect(queries[0].sql).toContain("communities.visibility <> 'private'");
+      expect(queries[0].sql).toContain('FROM votes own_vote');
+      expect(queries[0].sql).toContain(
+        `own_vote.target_id = ${type === 'post' ? 'posts.id' : 'comments.id'}`,
+      );
+      expect(queries[0].values).toEqual([id, 'user-1', 'user-1', type]);
       expect(
         queries.find(({ sql }) => sql.startsWith('DELETE FROM votes')),
       ).toEqual({

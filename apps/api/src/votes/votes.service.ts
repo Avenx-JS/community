@@ -200,7 +200,7 @@ export class VotesService {
     try {
       await connection.beginTransaction();
       transactionStarted = true;
-      await this.lockTarget(connection, targetType, targetId);
+      await this.lockTarget(connection, targetType, targetId, userId, true);
 
       await connection.execute<ResultSetHeader>(
         'DELETE FROM votes WHERE user_id = ? AND target_type = ? AND target_id = ?',
@@ -280,27 +280,42 @@ export class VotesService {
     connection: PoolConnection,
     targetType: VoteTarget,
     targetId: string,
-    viewerId?: string,
+    viewerId: string,
+    allowExistingVote = false,
   ): Promise<VoteTargetState> {
-    return this.findTarget(connection, targetType, targetId, true, viewerId);
+    return this.findTarget(
+      connection,
+      targetType,
+      targetId,
+      true,
+      viewerId,
+      allowExistingVote,
+    );
   }
 
-  // The one target lookup: 404 for an unknown target or one in a deleted
-  // community, resolving a comment's community through comments → posts.
-  // With a viewer, also 404 in a private community the viewer is not a
-  // member of: voting and reading a vote need read access. Withdrawing a
-  // vote passes none, so leaving a private community never strands one.
+  // The one target lookup: 404 for an unknown target, one in a deleted or
+  // suspended community, or one in a private community the viewer cannot
+  // read (resolving a comment's community through comments → posts).
+  // Withdrawal passes allowExistingVote so a former member can still retract
+  // an existing vote without leaking existence or counts to outsiders.
   private async findTarget(
     executor: Executor,
     targetType: VoteTarget,
     targetId: string,
     lock: boolean,
-    viewerId?: string,
+    viewerId: string,
+    allowExistingVote = false,
   ): Promise<VoteTargetState> {
-    const community =
-      viewerId === undefined
-        ? visibleCommunitySql('posts.community_id')
-        : readableCommunitySql('posts.community_id');
+    const targetIdColumn = targetType === 'post' ? 'posts.id' : 'comments.id';
+    const readable = readableCommunitySql('posts.community_id');
+    const community = allowExistingVote
+      ? `(${readable} OR (${visibleCommunitySql('posts.community_id')} AND EXISTS (
+           SELECT 1 FROM votes own_vote
+           WHERE own_vote.user_id = ?
+             AND own_vote.target_type = ?
+             AND own_vote.target_id = ${targetIdColumn}
+         )))`
+      : readable;
     const [targets] = await executor.execute<
       (RowDataPacket & {
         id: string;
@@ -318,7 +333,9 @@ export class VotesService {
            WHERE comments.id = ? AND ${community}${
              lock ? '\n           FOR UPDATE OF comments' : ''
            }`,
-      viewerId === undefined ? [targetId] : [targetId, viewerId],
+      allowExistingVote
+        ? [targetId, viewerId, viewerId, targetType]
+        : [targetId, viewerId],
     );
 
     const target = targets[0];

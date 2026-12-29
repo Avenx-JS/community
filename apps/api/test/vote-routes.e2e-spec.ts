@@ -35,6 +35,9 @@ describe('Vote routes on posts and comments (e2e)', () => {
   let released: number;
   let rules: RulesStore;
   let deletedCommunities: Set<string>;
+  let privateCommunities: Set<string>;
+  // "community:user" pairs that belong to a private community.
+  let members: Set<string>;
   // "blocker:blocked" pairs, read by the block lookup.
   let blocks: Set<string>;
   // "community:user" pairs with a permanent ban.
@@ -52,6 +55,8 @@ describe('Vote routes on posts and comments (e2e)', () => {
     acquired = 0;
     released = 0;
     deletedCommunities = new Set();
+    privateCommunities = new Set();
+    members = new Set();
     blocks = new Set();
     bans = new Set();
     rules = createRulesStore({
@@ -84,7 +89,7 @@ describe('Vote routes on posts and comments (e2e)', () => {
         ) ||
         sql.startsWith('SELECT comments.id, posts.community_id')
       ) {
-        const [targetId] = values as [string];
+        const [targetId, viewerId] = values as [string, string | undefined];
         const targetType = sql.includes('FROM posts WHERE')
           ? 'post'
           : 'comment';
@@ -93,8 +98,23 @@ describe('Vote routes on posts and comments (e2e)', () => {
           communityId !== undefined &&
           sql.includes('deleted_at IS NULL') &&
           deletedCommunities.has(communityId);
+        const isPrivate =
+          communityId !== undefined && privateCommunities.has(communityId);
+        const isMember =
+          communityId !== undefined &&
+          viewerId !== undefined &&
+          members.has(`${communityId}:${viewerId}`);
+        const hasAllowedOwnVote =
+          viewerId !== undefined &&
+          sql.includes('FROM votes own_vote') &&
+          votes.has(`${viewerId}:${targetType}:${targetId}`);
+        const unreadablePrivate =
+          isPrivate &&
+          sql.includes("communities.visibility <> 'private'") &&
+          !isMember &&
+          !hasAllowedOwnVote;
         return Promise.resolve([
-          communityId && !hidden
+          communityId && !hidden && !unreadablePrivate
             ? [
                 {
                   id: targetId,
@@ -482,6 +502,64 @@ describe('Vote routes on posts and comments (e2e)', () => {
         ]);
         // GET takes no transaction connection.
         expect(acquired).toBe(2);
+      });
+
+      describe('in a private community', () => {
+        beforeEach(() => {
+          privateCommunities.add(communityId);
+          members.add(`${communityId}:user-1`);
+        });
+
+        it('returns 404 to a non-member with no vote on DELETE without leaking counts', async () => {
+          await user1.put(path, { value: 1 }).expect(200);
+          queryCalls = [];
+
+          const outsider = await user2.delete(path).expect(404);
+          const unknown = await user2
+            .delete(`/${resource}/missing/vote`)
+            .expect(404);
+          expect(outsider.body).toEqual(unknown.body);
+          expect(
+            queryCalls.some(({ sql }) => sql.startsWith('DELETE FROM votes')),
+          ).toBe(false);
+          expect(
+            queryCalls.some(({ sql }) =>
+              sql.startsWith('SELECT SUM(value = 1) AS upvotes'),
+            ),
+          ).toBe(false);
+          expect(stored()).toHaveLength(1);
+        });
+
+        it('lets a member withdraw idempotently', async () => {
+          await user1.put(path, { value: 1 }).expect(200);
+          await user1
+            .delete(path)
+            .expect(200, { score: 0, upvotes: 0, downvotes: 0 });
+          await user1
+            .delete(path)
+            .expect(200, { score: 0, upvotes: 0, downvotes: 0 });
+        });
+
+        it('lets a former member withdraw their existing vote once, then returns 404', async () => {
+          await user1.put(path, { value: 1 }).expect(200);
+          members.delete(`${communityId}:user-1`);
+
+          await user1
+            .delete(path)
+            .expect(200, { score: 0, upvotes: 0, downvotes: 0 });
+          expect(stored()).toHaveLength(0);
+
+          await user1.delete(path).expect(404);
+        });
+
+        it('still returns 404 to a former member with a vote once the community is deleted', async () => {
+          await user1.put(path, { value: 1 }).expect(200);
+          members.delete(`${communityId}:user-1`);
+          deletedCommunities.add(communityId);
+
+          await user1.delete(path).expect(404);
+          expect(stored()).toHaveLength(1);
+        });
       });
     },
   );

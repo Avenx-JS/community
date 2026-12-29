@@ -6610,7 +6610,10 @@ redraw and cannot otherwise get; a `204` would cost a second request.
 
 It is **idempotent**: without a vote, nothing is deleted and the current score
 is returned with `200`, not `404`, as `DELETE /communities/:name/subscribe`
-does for a user who is not subscribed.
+does for a user who is not subscribed. For a private community, a caller who is
+not a member and has no existing vote receives `404` (same as an unknown
+target), while a former member with an existing vote can still withdraw it;
+subsequent calls return `404`.
 
 **Withdrawal is not gated on rule acceptance**, and must not be. Withdrawing a
 vote removes participation rather than adding it. Gating it would trap a user
