@@ -3,12 +3,13 @@ import { RouterLink } from '@angular/router';
 import { PostResponse } from '../../core/api/generated/models';
 import { VoteButtons } from '../../core/votes/vote-buttons';
 import { Byline } from '../../shared/content/byline';
+import { MentionText } from '../../shared/content/mention-text';
 import { isCovered, PostLabels } from '../../shared/content/post-labels';
 
 /** A post in a list: where it is from, its title, a little of it, and the votes. */
 @Component({
   selector: 'app-post-card',
-  imports: [Byline, PostLabels, RouterLink, VoteButtons],
+  imports: [Byline, MentionText, PostLabels, RouterLink, VoteButtons],
   template: `
     <article [attr.aria-labelledby]="headingId()">
       <p class="where">
@@ -21,7 +22,13 @@ import { isCovered, PostLabels } from '../../shared/content/post-labels';
       </h2>
       <app-post-labels [post]="post()" />
       @if (excerpt(); as excerpt) {
-        <p class="excerpt">{{ excerpt }}</p>
+        <p class="excerpt">
+          @if (isLinkExcerpt()) {
+            {{ excerpt }}
+          } @else {
+            <app-mention-text [text]="excerpt" />
+          }
+        </p>
       }
       <app-vote-buttons target="post" [item]="post()" [label]="'Vote on ' + post().title" />
     </article>
@@ -67,13 +74,18 @@ export class PostCard {
 
   protected readonly headingId = computed(() => `post-${this.post().id}`);
 
+  protected readonly isLinkExcerpt = computed(() => {
+    const post = this.post();
+    return post.type === 'link' || (post.type === 'media' && !post.media);
+  });
+
   // Labelled content stays hidden in the list; the post page asks first.
   protected readonly excerpt = computed(() => {
     const post = this.post();
     if (isCovered(post) || !post.content) {
       return null;
     }
-    if (post.type === 'link' || (post.type === 'media' && !post.media)) {
+    if (this.isLinkExcerpt()) {
       return `Link to ${hostOf(post.content)}`;
     }
     return post.content;

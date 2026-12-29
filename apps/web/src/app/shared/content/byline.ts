@@ -1,12 +1,17 @@
 import { DatePipe } from '@angular/common';
 import { Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 /** Who wrote something and when. */
 @Component({
   selector: 'app-byline',
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   template: `
-    <span class="author">{{ author() ?? 'deleted user' }}</span>
+    @if (author(); as author) {
+      <a class="author" [routerLink]="['/users', author]">{{ author }}</a>
+    } @else {
+      <span class="author">deleted user</span>
+    }
     <span aria-hidden="true"> · </span>
     <time [attr.datetime]="createdAt()">{{ createdAt() | date: 'medium' }}</time>
     @if (editedAt(); as editedAt) {
@@ -22,6 +27,10 @@ import { Component, input } from '@angular/core';
     .author {
       color: var(--color-text);
       font-weight: var(--weight-medium);
+      text-decoration: none;
+    }
+    a.author:hover {
+      text-decoration: underline;
     }
   `,
 })

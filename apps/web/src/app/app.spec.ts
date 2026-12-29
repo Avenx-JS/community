@@ -76,7 +76,8 @@ describe('App', () => {
     const account = user.querySelector('[aria-label=Account]')!;
     expect(account.textContent).toContain('sam');
     expect(account.querySelector('button')?.textContent).toBe('Sign out');
-    expect(account.querySelector('a')).toBeNull();
+    expect(account.querySelector('a')?.getAttribute('href')).toBe('/users/sam');
+    expect(account.querySelector('a[href^="/auth/"]')).toBeNull();
   });
 
   it('shows the home page at /', async () => {

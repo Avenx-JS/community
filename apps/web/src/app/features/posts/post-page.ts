@@ -21,6 +21,7 @@ import { restoreScroll } from '../../core/navigation/restore-scroll';
 import { describePage } from '../../core/rendering/page-meta';
 import { VoteButtons } from '../../core/votes/vote-buttons';
 import { Byline } from '../../shared/content/byline';
+import { MentionText } from '../../shared/content/mention-text';
 import { isCovered, PostLabels } from '../../shared/content/post-labels';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
@@ -37,6 +38,7 @@ import { Comments } from './comments';
     Comments,
     ErrorState,
     LoadingState,
+    MentionText,
     PostLabels,
     RouterLink,
     Skeleton,
@@ -103,7 +105,7 @@ import { Comments } from './comments';
                   <a rel="nofollow ugc noopener noreferrer" [href]="link">{{ content }}</a>
                 </p>
               } @else {
-                <p class="text">{{ content }}</p>
+                <p class="text"><app-mention-text [text]="content" /></p>
               }
             }
           </div>

@@ -15,6 +15,7 @@ import { Session } from '../../core/auth/session';
 import { Toasts } from '../../core/toasts/toasts';
 import { VoteButtons } from '../../core/votes/vote-buttons';
 import { Byline } from '../../shared/content/byline';
+import { MentionText } from '../../shared/content/mention-text';
 import { ErrorState } from '../../shared/states/error-state';
 import { Button } from '../../shared/ui/button';
 import { CommentForm } from './comment-form';
@@ -26,7 +27,7 @@ const MAX_INDENT = 5;
 /** The comments of a branch, each with its replies below it. */
 @Component({
   selector: 'app-comment-list',
-  imports: [Button, Byline, CommentForm, CommentList, ErrorState, VoteButtons],
+  imports: [Button, Byline, CommentForm, CommentList, ErrorState, MentionText, VoteButtons],
   template: `
     <ul>
       @for (node of branch().nodes(); track node.comment.id) {
@@ -44,7 +45,7 @@ const MAX_INDENT = 5;
               @if ('removed' in comment && comment.removed) {
                 <p class="notice">Removed by a moderator. Only moderators see it.</p>
               }
-              <p class="content">{{ comment.content }}</p>
+              <p class="content"><app-mention-text [text]="comment.content" /></p>
               <div class="actions">
                 <app-vote-buttons
                   target="comment"

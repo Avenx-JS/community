@@ -137,7 +137,7 @@ describe('PostPage', () => {
   it('links to web addresses, safely', async () => {
     const { page, answer } = await open();
     await answer(post('p-1', { type: 'link', content: 'https://example.com/a' }));
-    const link = page.querySelector<HTMLAnchorElement>('article a[href]')!;
+    const link = page.querySelector<HTMLAnchorElement>('article .body a[href]')!;
     expect(link.href).toBe('https://example.com/a');
     expect(link.rel).toBe('nofollow ugc noopener noreferrer');
   });
@@ -145,7 +145,7 @@ describe('PostPage', () => {
   it('does not link to other addresses', async () => {
     const { page, answer, text } = await open();
     await answer(post('p-1', { type: 'link', content: 'javascript:alert(1)' }));
-    expect(page.querySelector('article a[href]')).toBeNull();
+    expect(page.querySelector('article .body a[href]')).toBeNull();
     expect(text()).toContain('javascript:alert(1)');
   });
 
