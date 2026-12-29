@@ -143,7 +143,7 @@ services:
   # Renders the public pages (apps/web/src/server.ts). No ports on purpose: it
   # trusts X-Forwarded-For, so only the proxy may reach it.
   web:
-    image: node:24-alpine
+    image: node:26-alpine
     container_name: community_web
     profiles: ["proxy"]
     restart: always
