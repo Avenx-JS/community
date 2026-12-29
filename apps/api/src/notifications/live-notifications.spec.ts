@@ -11,6 +11,7 @@ import {
   ConflictException,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import type { Pool } from 'mysql2/promise';
@@ -47,9 +48,13 @@ import {
 } from './web-push/push-dispatcher.service';
 import {
   COUNT_SUBSCRIPTIONS_SQL,
+  DELETE_PAUSED_SUBSCRIPTIONS_SQL,
   DELETE_SUBSCRIPTION_SQL,
+  OWN_SUBSCRIPTIONS_SQL,
   PushSubscriptionsService,
+  SESSION_OF_TOKEN_SQL,
   SUBSCRIPTION_BY_ENDPOINT_SQL,
+  SUBSCRIPTION_SESSION_LIVE_SQL,
   UPSERT_SUBSCRIPTION_SQL,
 } from './web-push/push-subscriptions.service';
 import { generateVapidKeys } from './web-push/web-push-crypto';
@@ -147,27 +152,44 @@ describe('PushSubscriptionsService', () => {
     ...overrides,
   });
 
-  it('stores a valid subscription once per endpoint and returns only its origin', async () => {
+  // The access token 'token' belongs to the session a-1.
+  const signedIn = () => {
     const db = database();
+    db.answers.set(SESSION_OF_TOKEN_SQL, [{ session_id: 'a-1' }]);
+    return db;
+  };
+  const stored = (overrides: Record<string, unknown> = {}) => ({
+    id: 's-1',
+    endpoint: ENDPOINT,
+    user_agent: 'Firefox',
+    created_at: new Date('2026-11-13T10:00:00Z'),
+    last_success_at: null,
+    expires_at: null,
+    session_id: 'a-1',
+    active: 1,
+    ...overrides,
+  });
+
+  it('stores a valid subscription once per endpoint and returns only its origin', async () => {
+    const db = signedIn();
     db.answers.set(COUNT_SUBSCRIPTIONS_SQL, [{ total: 0 }]);
-    db.answers.set(SUBSCRIPTION_BY_ENDPOINT_SQL, [
-      {
-        id: 's-1',
-        endpoint: ENDPOINT,
-        user_agent: 'Firefox',
-        created_at: new Date('2026-11-13T10:00:00Z'),
-        last_success_at: null,
-        expires_at: null,
-      },
-    ]);
+    db.answers.set(SUBSCRIPTION_BY_ENDPOINT_SQL, [stored()]);
     const service = new PushSubscriptionsService(db.pool, config());
-    await expect(service.register('sam', input(), 'Firefox')).resolves.toEqual({
+    await expect(
+      service.register('sam', 'token', input(), 'Firefox'),
+    ).resolves.toEqual({
       id: 's-1',
       endpoint_origin: 'https://fcm.googleapis.com',
       user_agent: 'Firefox',
       created_at: '2026-11-13T10:00:00.000Z',
       last_success_at: null,
       expires_at: null,
+      active: true,
+      current: true,
+    });
+    expect(db.statements[0]).toEqual({
+      sql: SESSION_OF_TOKEN_SQL,
+      values: [hashOpaqueToken('token'), 'sam'],
     });
     const upsert = db.statements.find(
       ({ sql }) => sql === UPSERT_SUBSCRIPTION_SQL,
@@ -180,7 +202,59 @@ describe('PushSubscriptionsService', () => {
       AUTH,
       null,
       'Firefox',
+      'a-1',
     ]);
+  });
+
+  it('refuses to register when the session has ended meanwhile', async () => {
+    const db = database();
+    await expect(
+      new PushSubscriptionsService(db.pool, config()).register(
+        'sam',
+        'token',
+        input(),
+        undefined,
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(db.statements).toHaveLength(1);
+  });
+
+  it('replaces paused subscriptions at the limit', async () => {
+    const db = signedIn();
+    db.answers.set(COUNT_SUBSCRIPTIONS_SQL, [{ total: 11 }]);
+    db.answers.set(DELETE_PAUSED_SUBSCRIPTIONS_SQL, { affectedRows: 2 });
+    db.answers.set(SUBSCRIPTION_BY_ENDPOINT_SQL, [stored()]);
+    await expect(
+      new PushSubscriptionsService(db.pool, config()).register(
+        'sam',
+        'token',
+        input(),
+        undefined,
+      ),
+    ).resolves.toMatchObject({ id: 's-1' });
+    expect(
+      db.statements.find(({ sql }) => sql === DELETE_PAUSED_SUBSCRIPTIONS_SQL)
+        ?.values,
+    ).toEqual(['sam', expect.any(String), 2]);
+  });
+
+  it('tells paused subscriptions and those of other sessions apart', async () => {
+    const db = signedIn();
+    db.answers.set(OWN_SUBSCRIPTIONS_SQL, [
+      stored(),
+      stored({ id: 's-2', session_id: 'a-2' }),
+      stored({ id: 's-3', session_id: null, active: 0 }),
+    ]);
+    const { items } = await new PushSubscriptionsService(
+      db.pool,
+      config(),
+    ).list('sam', 'token');
+    expect(items).toMatchObject([
+      { id: 's-1', active: true, current: true },
+      { id: 's-2', active: true, current: false },
+      { id: 's-3', active: false, current: false },
+    ]);
+    expect(JSON.stringify(items)).not.toContain('a-2');
   });
 
   it.each([
@@ -196,6 +270,7 @@ describe('PushSubscriptionsService', () => {
     await expect(
       new PushSubscriptionsService(db.pool, config()).register(
         'sam',
+        'token',
         input(overrides) as never,
         undefined,
       ),
@@ -204,11 +279,13 @@ describe('PushSubscriptionsService', () => {
   });
 
   it('caps subscriptions per account, and is unavailable without VAPID keys', async () => {
-    const db = database();
+    const db = signedIn();
     db.answers.set(COUNT_SUBSCRIPTIONS_SQL, [{ total: 10 }]);
+    db.answers.set(DELETE_PAUSED_SUBSCRIPTIONS_SQL, { affectedRows: 0 });
     await expect(
       new PushSubscriptionsService(db.pool, config()).register(
         'sam',
+        'token',
         input(),
         undefined,
       ),
@@ -216,6 +293,7 @@ describe('PushSubscriptionsService', () => {
     await expect(
       new PushSubscriptionsService(db.pool, config({ vapid: null })).register(
         'sam',
+        'token',
         input(),
         undefined,
       ),
@@ -227,7 +305,7 @@ describe('PushSubscriptionsService', () => {
     const settings = config();
     db.answers.set(DELETE_SUBSCRIPTION_SQL, { affectedRows: 0 });
     const service = new PushSubscriptionsService(db.pool, settings);
-    await expect(service.list('sam')).resolves.toEqual({
+    await expect(service.list('sam', 'token')).resolves.toEqual({
       enabled: true,
       public_key: settings.vapid!.publicKey,
       items: [],
@@ -324,6 +402,18 @@ describe('PushDispatcherService', () => {
       'FOR UPDATE OF n SKIP LOCKED',
     ]) {
       expect(CLAIM_PUSH_SQL).toContain(fragment);
+    }
+  });
+
+  it('pushes only to browsers whose session can still be refreshed', () => {
+    expect(subscriptionsOfSql(1)).toContain(SUBSCRIPTION_SESSION_LIVE_SQL);
+    for (const fragment of [
+      's.session_id = push_subscriptions.session_id',
+      's.user_id = push_subscriptions.user_id',
+      'r.used_at IS NULL AND r.revoked_at IS NULL',
+      'r.expires_at > UTC_TIMESTAMP()',
+    ]) {
+      expect(SUBSCRIPTION_SESSION_LIVE_SQL).toContain(fragment);
     }
   });
 

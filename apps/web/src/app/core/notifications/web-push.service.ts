@@ -86,14 +86,17 @@ export class WebPushService {
   /** Used while storage is blocked, until the page is reloaded. */
   private ownerInMemory: SubscriptionOwner | null = null;
 
+  /** What `settleLeftover` is doing for the account that has just signed in. */
+  private settling: Promise<void> = Promise.resolve();
+
   constructor() {
+    // While nobody is signed in, the API pushes nothing to this browser.
     effect(() => {
       const user = this.session.user();
-      // After a failed restore, such as without a network, the session may
-      // still exist.
-      const known = this.session.settled() && (user || this.session.restoreError() === null);
-      if (known) {
-        untracked(() => void this.releaseLeftover(user?.id ?? null));
+      if (user) {
+        untracked(() => {
+          this.settling = this.settleLeftover(user.id);
+        });
       }
     });
   }
@@ -117,6 +120,7 @@ export class WebPushService {
   }
 
   async browserState(): Promise<PushBrowserState> {
+    await this.settling;
     const support = this.supportState();
     const view = this.view;
     if (support !== 'ready' || !view) {
@@ -220,25 +224,43 @@ export class WebPushService {
   }
 
   /**
-   * Unsubscribes this browser if its subscription outlived the session of its
-   * account: that expired, was ended elsewhere, or someone else has signed in.
-   * The API removes the record once the push service reports it gone.
+   * Deals with a subscription that outlived the session it was registered with.
+   * The API has paused it. If the same account is back, it goes on without
+   * asking again; if someone else has signed in, or the record was removed
+   * meanwhile, this browser is unsubscribed.
    */
-  private async releaseLeftover(userId: string | null): Promise<void> {
+  private async settleLeftover(userId: string): Promise<void> {
     try {
       const existing = await this.browserSubscription();
-      if ((this.session.user()?.id ?? null) !== userId) {
-        return; // Changed meanwhile, which has started another run.
-      }
       const owner = this.recallOwner();
-      if (userId !== null && (!owner || owner.userId === userId)) {
+      if (!owner || this.session.user()?.id !== userId) {
         return;
       }
-      if ((await existing?.unsubscribe()) !== false) {
-        this.rememberOwner(null);
+      if (owner.userId !== userId) {
+        await this.forget(existing);
+        return;
+      }
+      if (!existing || !this.ownedBy(existing)) {
+        return;
+      }
+      const { items } = await this.listSubscriptions();
+      if (this.ownedBy(existing)?.id !== owner.id) {
+        return; // Changed meanwhile, such as by signing out.
+      }
+      const record = items.find(({ id }) => id === owner.id);
+      if (!record) {
+        await this.forget(existing);
+      } else if (!record.current) {
+        await this.api.invoke(pushSubscriptionsRegister, { body: toSubscriptionDto(existing) });
       }
     } catch {
-      // Tried again on the next page load or change of the session.
+      // Tried again on the next page load or sign-in.
+    }
+  }
+
+  private async forget(subscription: PushSubscription | null): Promise<void> {
+    if ((await subscription?.unsubscribe()) !== false) {
+      this.rememberOwner(null);
     }
   }
 

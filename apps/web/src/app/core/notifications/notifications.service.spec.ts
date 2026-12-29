@@ -173,7 +173,7 @@ describe('NotificationsService', () => {
     expect(service.unreadCount()).toBe(1);
   });
 
-  it('stops on replaced and session_ended end events, and reconnects on shutdown', async () => {
+  it('stops on replaced, and reconnects on shutdown and while the session goes on', async () => {
     const service = TestBed.inject(NotificationsService);
     const http = TestBed.inject(HttpTestingController);
     user.set({ id: 'u-1', username: 'sam' });
@@ -208,11 +208,24 @@ describe('NotificationsService', () => {
     expect(FakeEventSource.instances).toHaveLength(3);
 
     FakeEventSource.instances[2].emit('end', JSON.stringify({ reason: 'session_ended' }));
-    expect(service.streamStatus()).toBe('off');
-    // Asks the API, whose 401 ends the session in this tab.
+    expect(service.streamStatus()).toBe('reconnecting');
+    // Only the access token had expired: at once, with a new ticket.
     http
-      .expectOne('/api/notifications/unread-count')
+      .expectOne({ method: 'POST', url: '/api/notifications/stream-tickets' })
+      .flush({ ticket: 't-4', expires_in: 60 });
+    await flushMicrotasks();
+    expect(FakeEventSource.instances).toHaveLength(4);
+    FakeEventSource.instances[3].emit('open');
+    expect(service.streamStatus()).toBe('live');
+    http.expectOne('/api/notifications/unread-count').flush({ unread: 0 });
+
+    // The session is over: the 401 ends it in this tab.
+    FakeEventSource.instances[3].emit('end', JSON.stringify({ reason: 'session_ended' }));
+    http
+      .expectOne({ method: 'POST', url: '/api/notifications/stream-tickets' })
       .flush(null, { status: 401, statusText: 'Unauthorized' });
+    await flushMicrotasks();
+    expect(service.streamStatus()).toBe('off');
     vi.advanceTimersByTime(60_000);
     http.expectNone('/api/notifications/stream-tickets');
   });

@@ -49,6 +49,8 @@ function registered(...ids: string[]): PushSubscriptionListResponse {
       created_at: '2026-12-29T02:00:00.000Z',
       last_success_at: null,
       expires_at: null,
+      active: true,
+      current: true,
     })),
   };
 }
@@ -111,6 +113,8 @@ describe('NotificationsPage', () => {
         created_at: '2026-12-29T02:00:00.000Z',
         last_success_at: null,
         expires_at: null,
+        active: true,
+        current: true,
       }),
     );
     pushUnsubscribeSpy = vi.fn(() => Promise.resolve());
@@ -259,6 +263,8 @@ describe('NotificationsPage', () => {
           created_at: '2026-12-29T02:00:00.000Z',
           last_success_at: null,
           expires_at: null,
+          active: true,
+          current: true,
         },
       ],
     });
@@ -309,6 +315,23 @@ describe('NotificationsPage', () => {
     pushListSpy.mockResolvedValue(registered('sub-2'));
     const { button } = await open();
     expect(button('Enable browser notifications')).toBeDefined();
+  });
+
+  it('offers to enable a paused subscription again, and marks it in the list', async () => {
+    pushBrowserState.mockResolvedValue({
+      support: 'ready',
+      permission: 'granted',
+      subscribed: true,
+      subscriptionId: 'sub-1',
+    });
+    const server = registered('sub-1');
+    pushListSpy.mockResolvedValue({
+      ...server,
+      items: server.items.map((item) => ({ ...item, active: false, current: false })),
+    });
+    const { page, button } = await open();
+    expect(button('Enable browser notifications')).toBeDefined();
+    expect(page.textContent).toContain('Paused until you sign in there again');
   });
 
   it('stays read-only for restricted accounts and hides write controls and push section', async () => {

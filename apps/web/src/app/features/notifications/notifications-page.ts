@@ -268,6 +268,9 @@ interface InboxEntry {
                       <span class="muted">
                         {{ subscription.endpoint_origin }} · Added
                         {{ subscription.created_at | date: 'mediumDate' }}
+                        @if (!subscription.active) {
+                          · Paused until you sign in there again
+                        }
                       </span>
                     </div>
                     <button
@@ -747,8 +750,11 @@ export class NotificationsPage {
     try {
       const browser = await this.webPush.browserState();
       const server = browser.support === 'ready' ? await this.webPush.listSubscriptions() : null;
-      // The record may be gone, such as after removing it from another browser.
-      const registered = server?.items.some(({ id }) => id === browser.subscriptionId);
+      // The record may be gone, such as after removing it from another browser,
+      // or still paused, if it could not be resumed. Enabling it does both.
+      const registered = server?.items.some(
+        ({ id, active }) => active && id === browser.subscriptionId,
+      );
       this.pushBrowser.set(registered ? browser : notSubscribed(browser));
       this.pushServer.set(server);
     } catch (error) {

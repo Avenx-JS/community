@@ -8239,6 +8239,18 @@ Configured by `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`
   the endpoint's origin is ever returned; the full URL is a capability.
   One row per endpoint: registering it again, even under another account,
   takes it over. At most `PUSH_SUBSCRIPTIONS_PER_ACCOUNT` (10).
+- **Bound to a session** (migration `052_bind_push_subscriptions_to_sessions`).
+  A subscription belongs to the session it was registered with, and is pushed to
+  only while that session can still be refreshed. After it has expired, a
+  logout, `DELETE /auth/sessions/:id`, logout-all or a password change or reset,
+  the subscription is paused (`active: false` in the list), without the browser
+  having to do anything. The row stays, so that a client can tell a paused
+  subscription from a removed one: after signing in again, it registers a
+  listed subscription that is not `current` once more, which resumes it, and
+  unsubscribes the browser if its subscription is no longer listed. When an
+  account is at its limit, a new subscription replaces the oldest paused one.
+  Subscriptions from before the migration are paused until their browser
+  registers them again.
 - **Dispatch.** Every `PUSH_DISPATCH_INTERVAL_SECONDS` (5) the dispatcher
   claims up to `PUSH_DISPATCH_BATCH` pending notifications
   (`notifications.push_dispatched_at IS NULL`) with `FOR UPDATE SKIP LOCKED`,
