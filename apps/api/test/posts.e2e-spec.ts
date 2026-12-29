@@ -1600,7 +1600,7 @@ describe('Post endpoints (e2e)', () => {
       expect(body.total).toBe(2);
       expect(body.items[0]).toMatchObject({
         pinned_at: '2026-11-01T08:01:00.000Z',
-        pinned_by: 'user-mod',
+        pinned_by: null,
       });
       expect(body.items[1]).toMatchObject({ pinned_at: null, pinned_by: null });
       expect(JSON.stringify(body)).not.toMatch(/email|password_hash/);
@@ -2132,7 +2132,8 @@ describe('Post endpoints (e2e)', () => {
         .expect(({ body }) =>
           expect(body).toMatchObject({
             title: 'Still mine',
-            locked_by: 'user-mod',
+            locked_at: expect.any(String) as unknown,
+            locked_by: null,
           }),
         );
       await request(app.getHttpServer())

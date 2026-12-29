@@ -5605,9 +5605,13 @@ Post responses use this DTO:
 `media` is a media post's file (the [media object](#media)), and `null` on
 every other post and on media posts from before uploads.
 `pinned_at` and `pinned_by` are present on every post response and are `null`
-on a post that is not pinned. `edited_at` is `null` until the author's first
-effective edit (see [Editing posts and comments](#editing-posts-and-comments)).
-`locked_at` and `locked_by` are `null` on an open post (see
+on a post that is not pinned; `pinned_by` is also `null` for non-staff callers
+(only community creators/moderators and platform admins receive the acting
+moderator ID on `GET /posts/:id` and moderator pin responses). `edited_at` is
+`null` until the author's first effective edit (see [Editing posts and
+comments](#editing-posts-and-comments)).
+`locked_at` and `locked_by` are `null` on an open post, and `locked_by` is
+likewise `null` for non-staff callers on post responses (see
 [Locking posts and comments](#locking-posts-and-comments)).
 `score` is the sum of the post's votes, `0` without votes (see
 [Scores on content](#scores-on-content)). `saved` is caller-dependent: `true`
@@ -6079,7 +6083,9 @@ changes nothing logs nothing.
 `locked_at` and `locked_by` are on every post response and on the thread and
 flat comment responses, so clients can show the state and hide the reply box.
 `locked_by` is `ON DELETE SET NULL`: content locked by a moderator whose
-account has since been deleted renders `locked_at` with `locked_by: null`.
+account has since been deleted renders `locked_at` with `locked_by: null`. On
+post responses, `locked_by` is also `null` for non-staff callers so moderator
+identities are not disclosed publicly.
 They are not on `UserCommentResponse`, the author's activity listing, where no
 reply box is shown.
 

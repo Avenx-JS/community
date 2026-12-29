@@ -93,7 +93,7 @@ Of particular interest are ways to:
 - Read private data (email addresses, modmail, appeals, reports, removed
   content) of another account
 - Learn who moderated content or who reported it, which the platform never
-  discloses
+  discloses to non-staff
 - Bypass a suspension, ban, community ban, block, or rate limit
 
 Issues in third-party dependencies should be reported upstream; tell us too if

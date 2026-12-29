@@ -721,7 +721,7 @@ describe('PostsService.findAll ordering', () => {
     expect(queries[0].values).toEqual([null, 20, 0]);
   });
 
-  it('returns pinned_at and pinned_by on every post, null when unpinned', async () => {
+  it('returns pinned_at and hides pinned_by on post listings', async () => {
     const row = {
       title: 'Hello',
       content: 'World',
@@ -759,7 +759,7 @@ describe('PostsService.findAll ordering', () => {
       {
         id: 'pinned',
         pinned_at: '2026-11-01T09:00:00.000Z',
-        pinned_by: 'moderator',
+        pinned_by: null,
       },
       {
         id: 'orphaned',
@@ -2098,6 +2098,10 @@ describe('PostsService moderative removal', () => {
     removed_at: Date | null;
     removed_by: string | null;
     removal_reason: string | null;
+    pinned_at?: Date | null;
+    pinned_by?: string | null;
+    locked_at?: Date | null;
+    locked_by?: string | null;
   };
   let service: PostsService;
   let post: StoredPost | undefined;
@@ -2140,15 +2144,15 @@ describe('PostsService moderative removal', () => {
         post
           ? [
               {
-                ...post,
-                content: 'Body',
-                type: 'text',
-                created_at: new Date('2026-10-22T08:00:00.000Z'),
                 pinned_at: null,
                 pinned_by: null,
                 edited_at: null,
                 locked_at: null,
                 locked_by: null,
+                ...post,
+                content: 'Body',
+                type: 'text',
+                created_at: new Date('2026-10-22T08:00:00.000Z'),
               },
             ]
           : [],
@@ -2480,5 +2484,51 @@ describe('PostsService moderative removal', () => {
       expect(result).not.toHaveProperty('removal_reason');
       expect(queries.some(({ sql }) => sql.startsWith('SELECT ('))).toBe(false);
     });
+
+    it.each([undefined, 'author', 'stranger'])(
+      'hides pinned_by and locked_by from non-staff viewer %s',
+      async (viewer) => {
+        post = {
+          ...post!,
+          removed_at: null,
+          removed_by: null,
+          removal_reason: null,
+          pinned_at: clock,
+          pinned_by: 'moderator',
+          locked_at: clock,
+          locked_by: 'moderator',
+        };
+        const result = await service.findOne('post-1', viewer);
+        expect(result).toMatchObject({
+          pinned_at: clock.toISOString(),
+          pinned_by: null,
+          locked_at: clock.toISOString(),
+          locked_by: null,
+        });
+      },
+    );
+
+    it.each(['moderator', 'creator-1', 'platform-admin'])(
+      'exposes pinned_by and locked_by to staff viewer %s',
+      async (viewer) => {
+        post = {
+          ...post!,
+          removed_at: null,
+          removed_by: null,
+          removal_reason: null,
+          pinned_at: clock,
+          pinned_by: 'moderator',
+          locked_at: clock,
+          locked_by: 'moderator',
+        };
+        const result = await service.findOne('post-1', viewer);
+        expect(result).toMatchObject({
+          pinned_at: clock.toISOString(),
+          pinned_by: 'moderator',
+          locked_at: clock.toISOString(),
+          locked_by: 'moderator',
+        });
+      },
+    );
   });
 });

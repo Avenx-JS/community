@@ -205,6 +205,8 @@ describe('GET /communities/:name/posts (e2e)', () => {
     });
     const body = response.body as { items: Record<string, unknown>[] };
     expect(body.items.map((item) => item.id)).toEqual(['p4', 'p3', 'p2', 'p1']);
+    expect(body.items[0].pinned_at).toEqual(expect.any(String));
+    expect(body.items[0].pinned_by).toBeNull();
     expect(Object.keys(body.items[0]).sort()).toEqual(
       [
         'author_id',
