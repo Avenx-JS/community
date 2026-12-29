@@ -27,8 +27,9 @@ Before creating a contribution, please:
 | `apps/web` | The web client: Angular 21 |
 | `data/community.sql` | The full-install database snapshot |
 | `data/migrations/` | Schema migrations, `NNN_snake_case_description.sql` |
-| `deploy/` | Deployment configuration (nginx) |
-| `docker-compose.yml` | MySQL and Redis for local development, and the optional nginx proxy with the rendering process of the web client |
+| `deploy/` | Deployment: nginx, TLS, and the scripts to deploy, back up and restore ([`docs/deployment.md`](docs/deployment.md)) |
+| `docker-compose.yml` | MySQL and Redis for local development, and optionally the API in a container and the nginx proxy with the rendering process of the web client |
+| `docker-compose.prod.yml` | What production adds to it |
 
 [`apps/api/README.md`](apps/api/README.md) is the authoritative description
 of the API: every route, its rules, and the reasoning behind them. Read the

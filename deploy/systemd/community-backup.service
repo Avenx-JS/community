@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the community platform
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/opt/community
+ExecStart=/bin/sh deploy/backup.sh

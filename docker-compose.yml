@@ -14,6 +14,13 @@ services:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - db_data:/var/lib/mysql
+    healthcheck:
+      # Over TCP: the server that MySQL starts for its first setup only has a socket.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
 
   redis:
     image: redis:8.12-alpine
@@ -35,9 +42,83 @@ services:
       timeout: 5s
       retries: 5
 
+  # Optional: the API in a container, instead of npm run start:dev on the host:
+  #   docker compose --profile api up --build api
+  # A new database needs its schema first (CONTRIBUTING.md). Further settings
+  # (sample.env) go into api.env, because .env also has the root password.
+  api:
+    image: community-api
+    build: &api-build
+      context: .
+      dockerfile: apps/api/Dockerfile
+    profiles: ["api"]
+    restart: always
+    # Without it the API, as process 1, would not end on SIGTERM.
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    # Above HEALTH_SHUTDOWN_DELAY_MS, with time for open requests.
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-3000}:3000"
+    env_file:
+      - path: ${API_ENV_FILE:-api.env}
+        required: false
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MEDIA_STORAGE: local
+      MEDIA_LOCAL_DIR: /var/lib/community/media
+    volumes:
+      - media_data:/var/lib/community/media
+    healthcheck:
+      # Readiness, so MySQL answers too. Docker does not restart it for this.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+  # Applies pending migrations and exits: docker compose run --rm migrate
+  # As root, because the API's own user needs no right to change the schema.
+  migrate:
+    image: community-api
+    build: *api-build
+    profiles: ["tools"]
+    command: ["node", "dist/database/migrate.js"]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+
   # Optional: the web client at / and the API under /api on one origin, as in
   # production. Build the client first (npm run build in apps/web); the API
-  # runs on the host:
+  # runs on the host, or in the container above:
   #   docker compose --profile proxy up proxy web
   # deploy/nginx/community.conf strips the /api prefix, passes
   # GET /api/notifications/stream through unbuffered (Server-Sent Events) and
@@ -53,6 +134,7 @@ services:
       - "${PROXY_PORT:-8080}:80"
     volumes:
       - ./deploy/nginx/community.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/upstream-host.conf:/etc/nginx/conf.d/upstream.conf:ro
       - ./deploy/nginx/web-headers.conf:/etc/nginx/web-headers.conf:ro
       - ./apps/web/dist/web/browser:/usr/share/nginx/html:ro
     extra_hosts:
@@ -91,5 +173,6 @@ services:
 
 volumes:
   db_data:
+  media_data:
   redis_data:
   

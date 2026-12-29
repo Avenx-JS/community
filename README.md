@@ -6,6 +6,10 @@ Official Avenx.js community platform
 
 ## Deployment
 
+[`docs/deployment.md`](docs/deployment.md) describes the production server: setup,
+deployments, migrations, backups and restore. This section explains how the parts fit
+together, and what to respect in another setup.
+
 The web client and the API share one origin:
 
 | Path | Served by |
@@ -18,7 +22,8 @@ So `/posts/:id` is always a page and `/api/posts/:id` always the API. The API
 itself knows nothing of the prefix; its routes and documentation leave it out.
 
 [`deploy/nginx/community.conf`](deploy/nginx/community.conf) is the nginx
-configuration. To run it locally, with the API running on port 3000 of the host:
+configuration. To run it locally, with the API running on port 3000 of the host
+(or in a container: `docker compose --profile api up --build api`):
 
 ```bash
 cd apps/web
@@ -39,7 +44,7 @@ variables:
 | `PORT` | Default `4000` |
 | `RENDER_TIMEOUT_MS` | Default `10000`. Keep it below `proxy_read_timeout` in nginx |
 
-In a deployment:
+In a deployment (`docker-compose.prod.yml` does all of this):
 
 - **Only nginx may reach the Node process.** It trusts `X-Forwarded-For`, so anyone
   else could get around the rate limits. It publishes no port in
@@ -51,9 +56,9 @@ In a deployment:
   `docker-compose.yml` does. If it is down, nginx answers with status `503` and the
   browser renders the pages, so visitors can go on but search engines wait.
 - Outside Docker, change `resolver` and the address `http://web:4000` in
-  `community.conf`.
-
-- Set `TRUST_PROXY_HOPS` for the API, `1` behind this nginx alone. The same value
+  `community.conf`, and the address of the API in `upstream-host.conf`.
+- Set `TRUST_PROXY_HOPS` for the API, `1` behind this nginx alone, `2` with
+  a TLS proxy in front of it. The same value
   holds for requests of the Node process, which passes `X-Forwarded-For` on
   unchanged.
 - Serve it over HTTPS: the refresh token cookie of the web client is `Secure`. Its
@@ -67,9 +72,10 @@ In a deployment:
 - [`deploy/nginx/web-headers.conf`](deploy/nginx/web-headers.conf) has the Content
   Security Policy and the other security headers of the web client. If
   `MEDIA_PUBLIC_BASE_URL` is set, add its origin to `img-src` and `media-src` there.
-- The configuration listens on plain HTTP. Terminate TLS in front of it or add
-  it there, and send `Strict-Transport-Security` from that place: the API's own
-  header does not cover the web client's pages.
+- The configuration listens on plain HTTP. Terminate TLS in front of it (as
+  [`deploy/caddy/Caddyfile`](deploy/caddy/Caddyfile) does) or add it there, and send
+  `Strict-Transport-Security` from that place: the API's own header does not cover the
+  web client's pages.
 
 In development `npm start` in `apps/web` proxies `/api` in the same way.
 

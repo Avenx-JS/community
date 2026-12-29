@@ -2995,16 +2995,9 @@ Keep the delay below the orchestrator's grace period (10 s for
 The three millisecond values accept integers from 1 to 86400; anything else
 fails startup.
 
-The API is not part of `docker-compose.yml` yet (it runs on the host). Once it
-is, give its service a health check on readiness:
-
-```yaml
-healthcheck:
-  test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
-  interval: 10s
-  timeout: 3s
-  retries: 3
-```
+The service `api` in `docker-compose.yml` has its health check on readiness. Docker does
+not restart an unhealthy container, so this only decides start order and whether a
+deployment succeeded.
 
 ## Search
 
@@ -8305,16 +8298,9 @@ listed there as known failing and skipped; take one off the list once it passes.
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+`apps/api/Dockerfile` builds the image, from the repository root because it includes
+the migrations. [`docs/deployment.md`](../../docs/deployment.md) describes the
+production server, deployments, backups and restore.
 
 ## Resources
 

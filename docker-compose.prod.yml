@@ -1,0 +1,113 @@
+# Production on one server, on top of docker-compose.yml. See docs/deployment.md.
+# The .env file there sets COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml,
+# so that every "docker compose" command uses both files.
+#
+# Only "tls" publishes ports. Docker opens published ports past the firewall of
+# the server, so give none to another service.
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  # HTTPS for the platform: browser -> tls -> proxy -> api or web.
+  tls:
+    <<: *logging
+    image: caddy:2.11-alpine
+    restart: always
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set it in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set it in .env}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Without this volume every start requests new ones, and
+      # Let's Encrypt limits how many it issues.
+      - caddy_data:/data
+      - caddy_config:/config
+
+  proxy:
+    <<: *logging
+    container_name: !reset null
+    image: community-proxy
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: proxy
+    profiles: !reset []
+    ports: !reset []
+    volumes: !reset []
+    extra_hosts: !reset []
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+
+  web:
+    <<: *logging
+    container_name: !reset null
+    image: community-web
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: web
+    profiles: !reset []
+    volumes: !reset []
+    extra_hosts: !reset []
+    environment:
+      WEB_PUBLIC_URL: https://${SITE_DOMAIN:?set it in .env}
+      API_INTERNAL_URL: http://api:3000
+
+  api:
+    <<: *logging
+    profiles: !reset []
+    ports: !reset []
+    environment:
+      NODE_ENV: production
+      # Caddy and nginx.
+      TRUST_PROXY_HOPS: 2
+      RATE_LIMIT_HASH_SECRET: ${RATE_LIMIT_HASH_SECRET:?set it in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set it in .env}
+
+  db:
+    <<: *logging
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set it in .env}
+    volumes:
+      # Both run only when the data directory is created.
+      - ./data/community.sql:/docker-entrypoint-initdb.d/10-community.sql:ro
+      - ./deploy/mysql/20-api-grants.sh:/docker-entrypoint-initdb.d/20-api-grants.sh:ro
+
+  redis:
+    <<: *logging
+    container_name: !reset null
+    ports: !reset []
+
+  # restic, for deploy/backup.sh and the restore scripts.
+  backup:
+    image: restic/restic:0.20.0
+    profiles: ["tools"]
+    env_file:
+      - path: ${BACKUP_ENV_FILE:-backup.env}
+        required: false
+    environment:
+      RESTIC_CACHE_DIR: /cache
+    volumes:
+      - ./backups:/data/db:ro
+      - media_data:/data/media
+      - restic_cache:/cache
+
+volumes:
+  caddy_data:
+  caddy_config:
+  restic_cache:

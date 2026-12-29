@@ -1,0 +1,11 @@
+# TLS for the platform: gets and renews the certificate, redirects HTTP to HTTPS
+# and passes everything to nginx (deploy/nginx/community.conf).
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_DOMAIN} {
+	# ">" also replaces the header of the API, which covers its own answers only.
+	header >Strict-Transport-Security "max-age=31536000"
+	reverse_proxy proxy:80
+}

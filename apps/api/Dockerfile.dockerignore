@@ -1,0 +1,9 @@
+# Only what the image needs, so that no .env file can reach it.
+*
+!apps/api
+!data/migrations
+apps/api/dist
+apps/api/node_modules
+apps/api/storage
+**/.env*
+**/*.env
