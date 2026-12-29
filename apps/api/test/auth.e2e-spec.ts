@@ -9,6 +9,7 @@ import {
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
@@ -50,6 +51,7 @@ import {
   RateLimiterStore,
   type RateLimitResult,
 } from '../src/redis/redis.types';
+import { MemoryRateLimiterStore } from '../src/redis/fallbacks/memory-rate-limiter.store';
 
 interface TestUser {
   id: string;
@@ -1138,6 +1140,129 @@ describe('Auth endpoints (e2e)', () => {
         password: 'incorrect-password',
       })
       .expect(401);
+  });
+
+  it('does not let cross-IP wrong-password bursts lock out a valid login while retaining IP brute-force limits', async () => {
+    const previousAccountMax = process.env.AUTH_LOGIN_ACCOUNT_MAX;
+    const previousAccountWindow = process.env.AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS;
+    const previousIpMax = process.env.AUTH_LOGIN_IP_MAX;
+    const previousIpWindow = process.env.AUTH_LOGIN_IP_WINDOW_SECONDS;
+    let trustedApp: NestExpressApplication | undefined;
+
+    process.env.AUTH_LOGIN_ACCOUNT_MAX = '2';
+    process.env.AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS = '60';
+    process.env.AUTH_LOGIN_IP_MAX = '4';
+    process.env.AUTH_LOGIN_IP_WINDOW_SECONDS = '60';
+
+    try {
+      const moduleFixture: TestingModule = await Test.createTestingModule({
+        imports: [AppModule],
+      })
+        .overrideProvider(MYSQL_POOL)
+        .useValue(pool)
+        .overrideProvider(EmailTransport)
+        .useValue({
+          send: (message: OutboundMessage) => {
+            sentEmails.push(message);
+            return Promise.resolve();
+          },
+        })
+        .overrideProvider(RateLimiterStore)
+        .useValue(new MemoryRateLimiterStore())
+        .compile();
+
+      trustedApp =
+        moduleFixture.createNestApplication<NestExpressApplication>();
+      // Trust a single hop in this test-only app so X-Forwarded-For exercises distinct client IPs.
+      trustedApp.set('trust proxy', 1);
+      trustedApp.useGlobalPipes(
+        new ValidationPipe({
+          whitelist: true,
+          forbidNonWhitelisted: true,
+          transform: true,
+        }),
+      );
+      await trustedApp.init();
+
+      const http = trustedApp.getHttpServer() as App;
+      const password = 'correct-horse-battery';
+      await request(http)
+        .post('/auth/register')
+        .set('X-Forwarded-For', '203.0.113.1')
+        .send({
+          username: 'victim_user',
+          email: 'victim@example.com',
+          password,
+        })
+        .expect(201);
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await request(http)
+          .post('/auth/login')
+          .set('X-Forwarded-For', '198.51.100.10')
+          .send({ identifier: 'victim_user', password: 'incorrect-password' })
+          .expect(401);
+      }
+
+      const sameIpBlocked = await request(http)
+        .post('/auth/login')
+        .set('X-Forwarded-For', '198.51.100.10')
+        .send({ identifier: ' VICTIM_USER ', password })
+        .expect(429);
+      expect(Number(sameIpBlocked.headers['retry-after'])).toBeGreaterThan(0);
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await request(http)
+          .post('/auth/login')
+          .set('X-Forwarded-For', '198.51.100.11')
+          .send({ identifier: 'victim_user', password: 'incorrect-password' })
+          .expect(401);
+      }
+
+      const victimLogin = await request(http)
+        .post('/auth/login')
+        .set('X-Forwarded-For', '203.0.113.50')
+        .send({ identifier: 'victim_user', password })
+        .expect(200);
+      expect(victimLogin.body).toMatchObject({
+        tokenType: 'Bearer',
+        user: { username: 'victim_user' },
+      });
+
+      for (let index = 0; index < 4; index += 1) {
+        await request(http)
+          .post('/auth/login')
+          .set('X-Forwarded-For', '198.51.100.12')
+          .send({
+            identifier: `spray_${index}@example.com`,
+            password: 'incorrect-password',
+          })
+          .expect(401);
+      }
+      const sprayBlocked = await request(http)
+        .post('/auth/login')
+        .set('X-Forwarded-For', '198.51.100.12')
+        .send({
+          identifier: 'spray_4@example.com',
+          password: 'incorrect-password',
+        })
+        .expect(429);
+      expect(Number(sprayBlocked.headers['retry-after'])).toBeGreaterThan(0);
+    } finally {
+      await trustedApp?.close();
+      for (const [name, previous] of [
+        ['AUTH_LOGIN_ACCOUNT_MAX', previousAccountMax],
+        ['AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS', previousAccountWindow],
+        ['AUTH_LOGIN_IP_MAX', previousIpMax],
+        ['AUTH_LOGIN_IP_WINDOW_SECONDS', previousIpWindow],
+      ] as const) {
+        if (previous === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = previous;
+        }
+      }
+    }
   });
 
   it('refuses login, refresh and every issued token after account deletion', async () => {

@@ -6,6 +6,7 @@ import {
   isMediaUpload,
   normalizeRateLimitPath,
 } from './auth-rate-limit.service';
+import { MemoryRateLimiterStore } from '../redis/fallbacks/memory-rate-limiter.store';
 
 describe('AuthRateLimitService', () => {
   let service: AuthRateLimitService;
@@ -30,7 +31,7 @@ describe('AuthRateLimitService', () => {
     service = new AuthRateLimitService({ execute } as unknown as Pool);
   });
 
-  it('stores HMACed account identifiers in a shared database counter', async () => {
+  it('stores HMACed IP and IP+identifier login buckets in a shared database counter', async () => {
     await expect(
       service.enforceLogin('192.0.2.10', ' User@Example.COM '),
     ).resolves.toBeNull();
@@ -39,28 +40,86 @@ describe('AuthRateLimitService', () => {
     expect(calls[0].sql).toContain('INSERT INTO auth_rate_limits');
     expect(calls[0].sql).toContain('ON DUPLICATE KEY UPDATE');
     expect(calls[0].sql).toContain('DATE_SUB(UTC_TIMESTAMP()');
-    const expectedHash = createHmac(
-      'sha256',
-      process.env.RATE_LIMIT_HASH_SECRET ??
-        process.env.MYSQL_PASSWORD ??
-        'community-local-rate-limit-secret',
-    )
-      .update('login:ip')
-      .update('\0')
-      .update('192.0.2.10')
-      .digest('hex');
-    expect(calls[0].values).toEqual([expectedHash]);
+    const hmac = (scope: string, value: string) =>
+      createHmac(
+        'sha256',
+        process.env.RATE_LIMIT_HASH_SECRET ??
+          process.env.MYSQL_PASSWORD ??
+          'community-local-rate-limit-secret',
+      )
+        .update(scope)
+        .update('\0')
+        .update(value)
+        .digest('hex');
+    const insertKeys = calls
+      .filter((call) => call.sql.startsWith('INSERT INTO auth_rate_limits'))
+      .map((call) => call.values[0]);
+    expect(insertKeys).toEqual([
+      hmac('login:ip', '192.0.2.10'),
+      hmac('login:ip-account', '192.0.2.10\0user@example.com'),
+    ]);
+    expect(insertKeys).not.toContain(hmac('login:account', 'user@example.com'));
     expect(JSON.stringify(calls)).not.toContain('User@Example.COM');
+    expect(JSON.stringify(calls)).not.toContain('user@example.com');
     expect(JSON.stringify(calls)).not.toContain('192.0.2.10');
   });
 
-  it('returns a retry delay when an account bucket exceeds its configured limit', async () => {
+  it('returns a retry delay when a login bucket exceeds its configured limit', async () => {
     requestCount = 11;
     retryAfter = 73;
 
     await expect(
       service.enforceLogin('192.0.2.10', 'member@example.com'),
     ).resolves.toBe(73);
+  });
+
+  it('isolates login identifier throttling per IP while retaining per-IP and per-IP+identifier limits', async () => {
+    const loginService = new AuthRateLimitService(
+      {} as Pool,
+      new MemoryRateLimiterStore(),
+    );
+
+    // Exhaust the default per-IP+identifier limit (10) from one attacker IP,
+    // plus distributed attempts from additional IPs (total 16 failed attempts).
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await expect(
+        loginService.enforceLogin('198.51.100.10', 'victim@example.com'),
+      ).resolves.toBeNull();
+    }
+    expect(
+      await loginService.enforceLogin('198.51.100.10', ' VICTIM@example.com '),
+    ).toBeGreaterThan(0);
+
+    // A different account from the same IP is unaffected until the IP cap (20).
+    await expect(
+      loginService.enforceLogin('198.51.100.10', 'other@example.com'),
+    ).resolves.toBeNull();
+
+    for (let ipSuffix = 11; ipSuffix <= 13; ipSuffix += 1) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          loginService.enforceLogin(
+            `198.51.100.${ipSuffix}`,
+            'victim@example.com',
+          ),
+        ).resolves.toBeNull();
+      }
+    }
+
+    // Legitimate login from a clean IP is never locked out.
+    await expect(
+      loginService.enforceLogin('203.0.113.50', 'victim@example.com'),
+    ).resolves.toBeNull();
+
+    // Sustained guessing across distinct identifiers from one IP hits the IP limit (20).
+    for (let index = 0; index < 20; index += 1) {
+      await expect(
+        loginService.enforceLogin('198.51.100.20', `user-${index}@example.com`),
+      ).resolves.toBeNull();
+    }
+    expect(
+      await loginService.enforceLogin('198.51.100.20', 'user-20@example.com'),
+    ).toBeGreaterThan(0);
   });
 
   it('applies IP and normalized account signals to registration and refresh', async () => {

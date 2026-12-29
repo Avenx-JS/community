@@ -179,11 +179,17 @@ export class AuthRateLimitService {
     this.hashSecret = secret ?? localDevelopmentSecret;
   }
 
+  // Scope the identifier bucket to the caller's IP so failed attempts from
+  // other addresses cannot lock out a legitimate login from a clean IP.
   async enforceLogin(ip: string, identifier: string): Promise<number | null> {
     const account = identifier.trim().toLowerCase();
     return this.enforceSignals([
       this.signal('login:ip', ip, this.config.loginIp),
-      this.signal('login:account', account, this.config.loginAccount),
+      this.signal(
+        'login:ip-account',
+        `${ip}\0${account}`,
+        this.config.loginAccount,
+      ),
     ]);
   }
 
