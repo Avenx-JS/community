@@ -25,6 +25,11 @@ export const routes: Routes = [
     loadChildren: () => import('./features/account/account.routes').then((m) => m.accountRoutes),
   },
   {
+    path: 'notifications',
+    loadChildren: () =>
+      import('./features/notifications/notifications.routes').then((m) => m.notificationsRoutes),
+  },
+  {
     path: 'moderation',
     loadChildren: () =>
       import('./features/moderation/moderation.routes').then((m) => m.moderationRoutes),

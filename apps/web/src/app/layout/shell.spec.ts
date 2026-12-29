@@ -4,6 +4,8 @@ import { provideRouter, Router } from '@angular/router';
 import { provideApi } from '../core/api/provide-api';
 import { Account } from '../core/auth/account';
 import { Session } from '../core/auth/session';
+import { NotificationsService } from '../core/notifications/notifications.service';
+import { WebPushService } from '../core/notifications/web-push.service';
 import { Shell } from './shell';
 
 @Component({ template: '<h1>First</h1>' })
@@ -20,7 +22,9 @@ describe('Shell', () => {
   const moderates = signal(false);
   const isAdmin = signal(false);
   const user = signal<{ id: string; username: string } | null>(null);
+  const unreadCount = signal(0);
   const signOut = vi.fn(() => Promise.resolve());
+  const releaseBrowser = vi.fn(() => Promise.resolve());
 
   let page: HTMLElement;
 
@@ -29,7 +33,9 @@ describe('Shell', () => {
     moderates.set(false);
     isAdmin.set(false);
     user.set(null);
+    unreadCount.set(0);
     signOut.mockClear();
+    releaseBrowser.mockClear();
     localStorage.clear();
     delete document.documentElement.dataset['theme'];
   });
@@ -49,6 +55,11 @@ describe('Shell', () => {
           provide: Account,
           useValue: { moderates, isAdmin, profile: () => ({ avatar: avatar() }) },
         },
+        {
+          provide: NotificationsService,
+          useValue: { unreadCount: unreadCount.asReadonly() },
+        },
+        { provide: WebPushService, useValue: { releaseBrowser } },
       ],
     });
     const fixture = TestBed.createComponent(Shell);
@@ -78,6 +89,26 @@ describe('Shell', () => {
     isAdmin.set(true);
     await fixture.whenStable();
     expect(entries()).toEqual(['Home', 'Administration']);
+  });
+
+  it('shows the notifications link and unread count in the header only when signed in', async () => {
+    const { fixture } = await open();
+    expect(page.querySelector('.inbox')).toBeNull();
+    expect(toggle().getAttribute('aria-label')).toBeNull();
+
+    user.set({ id: 'u-1', username: 'sam' });
+    unreadCount.set(1);
+    await fixture.whenStable();
+    const inbox = page.querySelector<HTMLAnchorElement>('.inbox')!;
+    expect(inbox.getAttribute('href')).toBe('/notifications');
+    expect(inbox.getAttribute('aria-label')).toBe('Notifications, 1 unread notification');
+    expect(inbox.querySelector('.count')?.textContent.trim()).toBe('1');
+    expect(toggle().getAttribute('aria-label')).toBe('Menu, 1 unread notification');
+
+    unreadCount.set(120);
+    await fixture.whenStable();
+    expect(inbox.getAttribute('aria-label')).toBe('Notifications, 120 unread notifications');
+    expect(inbox.querySelector('.count')?.textContent.trim()).toBe('99+');
   });
 
   it('marks the entry of the open page', async () => {
@@ -171,6 +202,22 @@ describe('Shell', () => {
     document.documentElement.dataset['theme'] = 'dark';
     await open();
     expect(page.querySelector('select')!.value).toBe('dark');
+  });
+
+  it('turns off browser notifications before the session ends', async () => {
+    user.set({ id: 'u-1', username: 'sam' });
+    await open();
+    let released!: () => void;
+    releaseBrowser.mockReturnValueOnce(new Promise<void>((resolve) => (released = resolve)));
+
+    page.querySelector<HTMLButtonElement>('[aria-label=Account] button')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(releaseBrowser).toHaveBeenCalledTimes(1);
+    expect(signOut).not.toHaveBeenCalled();
+
+    released();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(signOut).toHaveBeenCalledTimes(1);
   });
 
   it('confirms signing out, and offers to try again when it fails', async () => {
