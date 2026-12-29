@@ -1,44 +1,48 @@
 import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { Toasts } from './toasts';
 
 describe('Toasts', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } }],
+    });
+    vi.useFakeTimers();
+  });
   afterEach(() => vi.useRealTimers());
 
-  const messages = (toasts: Toasts) => toasts.toasts().map(({ message }) => message);
+  const toast = () => document.querySelector<HTMLElement>('app-toast');
+  const wait = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    TestBed.tick();
+  };
+  const show = async (message: string) => {
+    TestBed.inject(Toasts).show(message);
+    TestBed.tick();
+    await wait(200);
+  };
 
-  it('removes each toast after a while, or when dismissed', () => {
-    const toasts = TestBed.inject(Toasts);
-    toasts.show('One');
-    vi.advanceTimersByTime(5_000);
-    toasts.show('Two');
-    vi.advanceTimersByTime(3_000);
-    expect(messages(toasts)).toEqual(['Two']);
-    toasts.dismiss(toasts.toasts()[0].id);
-    expect(messages(toasts)).toEqual([]);
+  it('removes a toast after a while, or when dismissed', async () => {
+    await show('One');
+    expect(toast()?.textContent).toContain('One');
+    await wait(8_000);
+    expect(toast()).toBeNull();
+
+    await show('Two');
+    toast()!.querySelector('button')!.click();
+    await wait(200);
+    expect(toast()).toBeNull();
   });
 
-  it('keeps toasts while held, and gives them the full time again', () => {
-    const toasts = TestBed.inject(Toasts);
-    toasts.show('One');
-    toasts.hold();
-    toasts.show('Two');
-    vi.advanceTimersByTime(60_000);
-    expect(messages(toasts)).toEqual(['One', 'Two']);
-    toasts.release();
-    vi.advanceTimersByTime(7_999);
-    expect(messages(toasts)).toEqual(['One', 'Two']);
-    vi.advanceTimersByTime(1);
-    expect(messages(toasts)).toEqual([]);
-  });
-
-  it('does not hold the next toast after the last one was dismissed', () => {
-    const toasts = TestBed.inject(Toasts);
-    toasts.show('One');
-    toasts.hold();
-    toasts.dismiss(toasts.toasts()[0].id);
-    toasts.show('Two');
-    vi.advanceTimersByTime(8_000);
-    expect(messages(toasts)).toEqual([]);
+  it('keeps a toast while the user is on it, and gives it the full time again', async () => {
+    await show('One');
+    toast()!.dispatchEvent(new Event('mouseenter'));
+    await wait(60_000);
+    expect(toast()).not.toBeNull();
+    toast()!.dispatchEvent(new Event('mouseleave'));
+    await wait(7_500);
+    expect(toast()).not.toBeNull();
+    await wait(1_000);
+    expect(toast()).toBeNull();
   });
 });

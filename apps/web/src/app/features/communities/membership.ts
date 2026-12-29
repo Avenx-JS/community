@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { communitiesFindSubscription } from '../../core/api/generated/fn/communities/communities-find-subscription';
@@ -27,7 +28,6 @@ import { describeError } from '../../core/errors/describe-error';
 import { RulesConsent } from '../../core/rules/rules-consent';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 import { Dialog } from '../../shared/ui/dialog';
 
 // The limit of the API (communities/dto).
@@ -36,11 +36,11 @@ const MAX_MESSAGE = 500;
 /** Joining and leaving a community, or asking to join where the moderators decide. */
 @Component({
   selector: 'app-membership',
-  imports: [Button, Dialog, ErrorState, RouterLink, TextField],
+  imports: [MatButton, Dialog, ErrorState, RouterLink, TextField],
   template: `
     @if (!session.user()) {
       @if (session.settled() || session.presumedGuest()) {
-        <a appButton variant="primary" [routerLink]="signIn()">
+        <a matButton="filled" [routerLink]="signIn()">
           {{ community().visibility === 'public' ? 'Sign in to join' : 'Sign in to ask to join' }}
         </a>
       }
@@ -50,18 +50,11 @@ const MAX_MESSAGE = 500;
       <p #status class="status" role="status" tabindex="-1">{{ statusText() }}</p>
       @if (subscribed() || joinsDirectly()) {
         <!-- One button for both, so that it keeps the focus. -->
-        <button
-          appButton
-          type="button"
-          [variant]="subscribed() ? 'secondary' : 'primary'"
-          (click)="toggle()"
-        >
+        <button [matButton]="subscribed() ? 'outlined' : 'filled'" type="button" (click)="toggle()">
           {{ buttonText() }}
         </button>
       } @else if (request()?.status !== 'pending') {
-        <button appButton type="button" variant="primary" (click)="openRequest()">
-          Ask to join
-        </button>
+        <button matButton="filled" type="button" (click)="openRequest()">Ask to join</button>
       }
     }
     @if (error(); as error) {
@@ -84,16 +77,16 @@ const MAX_MESSAGE = 500;
       @if (requestError(); as error) {
         <app-error-state [error]="error" [retryable]="false" />
       }
-      <button dialogAction appButton type="button" (click)="asking.set(false)">Cancel</button>
-      <button dialogAction appButton type="submit" form="join-request" variant="primary">
+      <button dialogAction matButton type="button" (click)="asking.set(false)">Cancel</button>
+      <button dialogAction matButton="filled" type="submit" form="join-request">
         {{ busy() ? 'Sending…' : 'Send request' }}
       </button>
     </app-dialog>
 
     <app-dialog [heading]="'Leave ' + community().name + '?'" [(open)]="leaving">
       <p>To come back, you have to ask the moderators again.</p>
-      <button dialogAction appButton type="button" (click)="leaving.set(false)">Cancel</button>
-      <button dialogAction appButton type="button" variant="danger" (click)="confirmLeave()">
+      <button dialogAction matButton type="button" (click)="leaving.set(false)">Cancel</button>
+      <button dialogAction matButton="filled" class="danger" type="button" (click)="confirmLeave()">
         Leave
       </button>
     </app-dialog>
@@ -104,10 +97,10 @@ const MAX_MESSAGE = 500;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-3);
-      min-block-size: var(--control-size);
+      min-block-size: 2.5rem;
     }
     .status {
-      color: var(--color-muted);
+      color: var(--mat-sys-on-surface-variant);
     }
     .status:empty {
       display: none;

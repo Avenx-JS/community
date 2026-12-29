@@ -1,5 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatCard } from '@angular/material/card';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { userBlocksBlock } from '../../core/api/generated/fn/blocks/user-blocks-block';
@@ -11,26 +13,26 @@ import { userFollowsUnfollow } from '../../core/api/generated/fn/users/user-foll
 import { usersGetUserProfile } from '../../core/api/generated/fn/users/users-get-user-profile';
 import { usersListUserComments } from '../../core/api/generated/fn/users/users-list-user-comments';
 import { usersListUserPosts } from '../../core/api/generated/fn/users/users-list-user-posts';
-import { FollowStatusResponse, PostResponse } from '../../core/api/generated/models';
+import { FollowStatusResponse } from '../../core/api/generated/models';
 import { MediaUrls } from '../../core/api/media-urls';
 import { loginUrl } from '../../core/auth/guards';
 import { Session } from '../../core/auth/session';
 import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
 import { restoreScroll } from '../../core/navigation/restore-scroll';
+import { PostCard } from '../../core/posts/post-card';
 import { describePage } from '../../core/rendering/page-meta';
 import { Toasts } from '../../core/toasts/toasts';
-import { VoteButtons } from '../../core/votes/vote-buttons';
-import { Byline } from '../../shared/content/byline';
 import { MentionText } from '../../shared/content/mention-text';
-import { isCovered, PostLabels } from '../../shared/content/post-labels';
+import { RelativeTime } from '../../shared/content/relative-time';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
 import { Avatar } from '../../shared/ui/avatar';
 import { Badge } from '../../shared/ui/badge';
-import { Button } from '../../shared/ui/button';
 import { Choice, ChoiceLinks, pick } from '../../shared/ui/choice-links';
+import { hueOf } from '../../shared/ui/hue';
+import { Icon } from '../../shared/ui/icon';
 import { Pager } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
 
@@ -47,33 +49,26 @@ const SORTS = [
   { label: 'Oldest', value: 'oldest' },
 ] as const satisfies readonly Choice[];
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 /** Public user profile with posts, comments, follow and block controls. */
 @Component({
   selector: 'app-user-profile',
   imports: [
     Avatar,
     Badge,
-    Button,
-    Byline,
+    MatButton,
     ChoiceLinks,
     DatePipe,
     EmptyState,
     ErrorState,
+    Icon,
     LoadingState,
+    MatCard,
     MentionText,
     Pager,
-    PostLabels,
+    PostCard,
+    RelativeTime,
     RouterLink,
     Skeleton,
-    VoteButtons,
   ],
   host: { class: 'stack' },
   template: `
@@ -86,7 +81,8 @@ function hostOf(url: string): string {
       <app-error-state [error]="describe(error)" (retry)="profile.reload()" />
     } @else if (profile.hasValue()) {
       @let account = profile.value();
-      <section class="profile-header" aria-label="Profile summary">
+      <section class="profile-header" aria-label="Profile summary" [style.--hue]="hue()">
+        <div class="cover"></div>
         <div class="identity">
           <app-avatar [name]="account.username" [src]="avatar()" size="large" />
           <div class="names">
@@ -94,7 +90,7 @@ function hostOf(url: string): string {
             <p class="handle">
               <span>&#64;{{ account.username }}</span>
               @if (followedBy()) {
-                <app-badge>Follows you</app-badge>
+                <app-badge tone="accent">Follows you</app-badge>
               }
             </p>
             <p class="joined">
@@ -121,19 +117,20 @@ function hostOf(url: string): string {
         @if (!isOwnProfile()) {
           <div class="actions">
             <button
-              appButton
+              [matButton]="isFollowing() ? 'outlined' : 'filled'"
               type="button"
-              [variant]="isFollowing() ? 'quiet' : 'primary'"
               [attr.aria-pressed]="isFollowing()"
               [disabled]="actionBusy() || isBlocked()"
               (click)="toggleFollow(account.username)"
             >
+              @if (!isFollowing()) {
+                <app-icon matButtonIcon name="person_add" />
+              }
               {{ isFollowing() ? 'Unfollow' : 'Follow' }}
             </button>
             <button
-              appButton
+              [matButton]="isBlocked() ? 'outlined' : 'outlined'"
               type="button"
-              [variant]="isBlocked() ? 'quiet' : 'secondary'"
               [attr.aria-pressed]="isBlocked()"
               [disabled]="actionBusy()"
               (click)="toggleBlock(account.username)"
@@ -142,7 +139,7 @@ function hostOf(url: string): string {
             </button>
           </div>
           @if (isBlocked()) {
-            <p class="notice">You have blocked &#64;{{ account.username }}. Unblock to follow.</p>
+            <p class="blocked">You have blocked &#64;{{ account.username }}. Unblock to follow.</p>
           }
           @if (actionError(); as errorMessage) {
             <p class="error" role="alert">{{ errorMessage }}</p>
@@ -182,33 +179,7 @@ function hostOf(url: string): string {
             <ol class="items" aria-label="Posts">
               @for (post of list.items; track post.id) {
                 <li>
-                  <article class="card" [attr.aria-labelledby]="'user-post-' + post.id">
-                    <p class="where">
-                      <a class="community" [routerLink]="['/communities', post.community_name]">{{
-                        post.community_name
-                      }}</a>
-                      <span aria-hidden="true"> · </span>
-                      <app-byline [author]="post.author_username" [createdAt]="post.created_at" />
-                    </p>
-                    <h2 [id]="'user-post-' + post.id">
-                      <a [routerLink]="['/posts', post.id]">{{ post.title }}</a>
-                    </h2>
-                    <app-post-labels [post]="post" />
-                    @if (excerptOf(post); as excerpt) {
-                      <p class="excerpt">
-                        @if (isLinkPost(post)) {
-                          {{ excerpt }}
-                        } @else {
-                          <app-mention-text [text]="excerpt" />
-                        }
-                      </p>
-                    }
-                    <app-vote-buttons
-                      target="post"
-                      [item]="post"
-                      [label]="'Vote on ' + post.title"
-                    />
-                  </article>
+                  <app-post-card [post]="post" />
                 </li>
               }
             </ol>
@@ -234,31 +205,35 @@ function hostOf(url: string): string {
             <ol class="items" aria-label="Comments">
               @for (comment of list.items; track comment.id) {
                 <li>
-                  <article class="card">
-                    <p class="where">
-                      <a
-                        class="community"
-                        [routerLink]="['/communities', comment.community_name]"
-                        >{{ comment.community_name }}</a
-                      >
-                      <span aria-hidden="true"> · </span>
-                      <a [routerLink]="['/posts', comment.post_id]">{{ comment.post_title }}</a>
-                      <span aria-hidden="true"> · </span>
-                      <time [attr.datetime]="comment.created_at">{{
-                        comment.created_at | date: 'medium'
-                      }}</time>
-                      @if (comment.edited_at; as editedAt) {
+                  <mat-card appearance="outlined">
+                    <article>
+                      <p class="where">
+                        <a
+                          class="community"
+                          [routerLink]="['/communities', comment.community_name]"
+                          >{{ comment.community_name }}</a
+                        >
                         <span aria-hidden="true"> · </span>
-                        <span [title]="'Edited ' + (editedAt | date: 'medium')">edited</span>
-                      }
-                    </p>
-                    <p class="comment-body"><app-mention-text [text]="comment.content" /></p>
-                    <p class="comment-votes">
-                      <span>{{ comment.upvotes }} upvotes</span>
-                      <span aria-hidden="true"> · </span>
-                      <span>{{ comment.downvotes }} downvotes</span>
-                    </p>
-                  </article>
+                        <a [routerLink]="['/posts', comment.post_id]">{{ comment.post_title }}</a>
+                        <span aria-hidden="true"> · </span>
+                        <time
+                          [attr.datetime]="comment.created_at"
+                          [title]="comment.created_at | date: 'medium'"
+                          >{{ comment.created_at | relativeTime }}</time
+                        >
+                        @if (comment.edited_at; as editedAt) {
+                          <span aria-hidden="true"> · </span>
+                          <span [title]="'Edited ' + (editedAt | date: 'medium')">edited</span>
+                        }
+                      </p>
+                      <p class="comment-body"><app-mention-text [text]="comment.content" /></p>
+                      <p class="comment-votes">
+                        <span>{{ comment.upvotes }} upvotes</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{{ comment.downvotes }} downvotes</span>
+                      </p>
+                    </article>
+                  </mat-card>
                 </li>
               }
             </ol>
@@ -282,39 +257,61 @@ function hostOf(url: string): string {
   styles: `
     :host {
       display: block;
-      max-inline-size: 48rem;
+      max-inline-size: 46rem;
       margin-inline: auto;
     }
     .profile-header {
       display: grid;
       gap: var(--space-4);
-      padding: var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
+      overflow: hidden;
+      padding: 0 var(--space-4) var(--space-6);
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 28px;
+      background: var(--mat-sys-surface);
+    }
+    .cover {
+      block-size: 6.5rem;
+      margin-inline: calc(-1 * var(--space-6));
+      background: linear-gradient(
+        120deg,
+        light-dark(oklch(0.82 0.1 var(--hue)), oklch(0.42 0.11 var(--hue))),
+        light-dark(oklch(0.72 0.14 calc(var(--hue) + 50)), oklch(0.32 0.1 calc(var(--hue) + 50)))
+      );
     }
     .identity {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-4);
+      gap: var(--space-2) var(--space-4);
+      margin-block-start: calc(-1 * var(--space-4));
+    }
+    .identity app-avatar {
+      box-sizing: content-box;
+      margin-block-start: -2.5rem;
+      border: 4px solid var(--mat-sys-surface);
     }
     .names {
-      display: grid;
-      gap: var(--space-1);
+      min-inline-size: 0;
+      padding-block-start: var(--space-4);
+      overflow-wrap: anywhere;
     }
     .handle {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
-      color: var(--color-muted);
+    }
+    .handle,
+    .joined,
+    .blocked,
+    .where,
+    .comment-votes {
+      color: var(--mat-sys-on-surface-variant);
     }
     .joined,
-    .notice,
+    .blocked,
+    .where,
     .comment-votes {
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      font-size: 0.875rem;
     }
     .bio,
     .comment-body {
@@ -324,21 +321,20 @@ function hostOf(url: string): string {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-6);
-      margin: 0;
     }
     .stats div {
       display: flex;
+      flex-direction: row-reverse;
       align-items: baseline;
       gap: var(--space-2);
     }
     dt {
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      color: var(--mat-sys-on-surface-variant);
     }
     dd {
-      margin: 0;
-      font-weight: var(--weight-bold);
+      font-size: 1.125rem;
       font-variant-numeric: tabular-nums;
+      font-weight: 700;
     }
     .actions {
       display: flex;
@@ -346,12 +342,14 @@ function hostOf(url: string): string {
       gap: var(--space-2);
     }
     .error {
-      color: var(--color-danger);
-      font-size: var(--text-sm);
+      color: var(--mat-sys-error);
+      font-size: 0.875rem;
     }
     .controls {
-      display: grid;
-      gap: var(--space-2);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-6);
     }
     .items {
       display: grid;
@@ -359,38 +357,22 @@ function hostOf(url: string): string {
       padding: 0;
       list-style: none;
     }
-    .card {
+    article {
       display: grid;
       gap: var(--space-2);
-      padding: var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-    }
-    .where {
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      padding: var(--space-4) var(--space-6);
+      overflow-wrap: anywhere;
     }
     .community {
-      font-weight: var(--weight-medium);
+      font-weight: 600;
     }
-    h2 {
-      font-size: var(--text-lg);
+    .where a {
+      color: var(--mat-sys-on-surface);
     }
-    h2 a {
-      color: var(--color-text);
-      text-decoration: none;
-    }
-    h2 a:hover {
-      text-decoration: underline;
-    }
-    .excerpt {
-      display: -webkit-box;
-      overflow: hidden;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3;
-      line-clamp: 3;
-      white-space: pre-line;
+    @media (min-width: 40rem) {
+      .profile-header {
+        padding-inline: var(--space-6);
+      }
     }
   `,
 })
@@ -506,6 +488,7 @@ export class UserProfile {
     return Math.max(0, this.profile.value().follower_count + this.followerDelta());
   });
 
+  protected readonly hue = computed(() => hueOf(this.username()));
   protected readonly avatar = computed(() => {
     const avatar = this.profile.hasValue() ? this.profile.value().avatar : null;
     return avatar ? this.mediaUrls.of(avatar) : null;
@@ -565,17 +548,6 @@ export class UserProfile {
       }
       return {};
     });
-  }
-
-  protected isLinkPost(post: PostResponse): boolean {
-    return post.type === 'link' || (post.type === 'media' && !post.media);
-  }
-
-  protected excerptOf(post: PostResponse): string | null {
-    if (isCovered(post) || !post.content) {
-      return null;
-    }
-    return this.isLinkPost(post) ? `Link to ${hostOf(post.content)}` : post.content;
   }
 
   protected async toggleFollow(username: string): Promise<void> {

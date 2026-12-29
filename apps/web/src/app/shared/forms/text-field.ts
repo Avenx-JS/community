@@ -8,81 +8,72 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { ErrorStateMatcher } from '@angular/material/core';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 
 /**
- * A labelled text input with its hint and error; with `rows`, a text area.
- * `fieldId` is also the name, by which password managers recognise the field
- * together with `autocomplete`.
+ * A labelled text input with its hint, or its error in the place of the hint;
+ * with `rows`, a text area. `fieldId` is also the name, by which password
+ * managers recognise the field together with `autocomplete`.
  */
 @Component({
   selector: 'app-text-field',
-  imports: [ReactiveFormsModule],
+  imports: [MatError, MatFormField, MatHint, MatInput, MatLabel, ReactiveFormsModule],
   template: `
-    <label [for]="fieldId()">{{ label() }}</label>
-    @if (rows(); as rows) {
-      <textarea
-        #field
-        [id]="fieldId()"
-        [attr.name]="fieldId()"
-        [rows]="rows"
-        [autocomplete]="autocomplete()"
-        [attr.aria-describedby]="fieldId() + '-hint ' + fieldId() + '-error'"
-        [attr.aria-invalid]="error() !== null"
-        [formControl]="control()"
-      ></textarea>
-    } @else {
-      <input
-        #field
-        autocapitalize="none"
-        spellcheck="false"
-        [id]="fieldId()"
-        [attr.name]="fieldId()"
-        [type]="type()"
-        [autocomplete]="autocomplete()"
-        [attr.aria-describedby]="fieldId() + '-hint ' + fieldId() + '-error'"
-        [attr.aria-invalid]="error() !== null"
-        [formControl]="control()"
-      />
-    }
-    <p class="hint" [id]="fieldId() + '-hint'">{{ hint() }}</p>
-    <p class="error" [id]="fieldId() + '-error'">{{ error() }}</p>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ label() }}</mat-label>
+      @if (rows(); as rows) {
+        <textarea
+          #field
+          matInput
+          [id]="fieldId()"
+          [name]="fieldId()"
+          [rows]="rows"
+          [autocomplete]="autocomplete()"
+          [errorStateMatcher]="matcher"
+          [formControl]="control()"
+        ></textarea>
+      } @else {
+        <input
+          #field
+          matInput
+          autocapitalize="none"
+          spellcheck="false"
+          [id]="fieldId()"
+          [name]="fieldId()"
+          [type]="type()"
+          [autocomplete]="autocomplete()"
+          [errorStateMatcher]="matcher"
+          [formControl]="control()"
+        />
+      }
+      @if (hint()) {
+        <mat-hint [id]="fieldId() + '-hint'">{{ hint() }}</mat-hint>
+      }
+      @if (error(); as error) {
+        <mat-error [id]="fieldId() + '-error'">{{ error }}</mat-error>
+      }
+    </mat-form-field>
   `,
   styles: `
     :host {
       display: block;
     }
-    label {
-      display: block;
-      margin-block-end: var(--space-1);
-      font-weight: var(--weight-medium);
-    }
-    input,
-    textarea {
-      display: block;
+    mat-form-field {
       inline-size: 100%;
-      min-block-size: var(--control-size);
-      padding: var(--space-2) var(--space-3);
-      border: 1px solid var(--color-control);
-      border-radius: var(--radius-sm);
-      background: var(--color-surface);
     }
     textarea {
       resize: vertical;
     }
-    [aria-invalid='true'] {
-      border-color: var(--color-danger);
-      box-shadow: inset 0 0 0 1px var(--color-danger);
+    mat-hint {
+      color: var(--mat-sys-on-surface-variant);
     }
-    p:not(:empty) {
-      margin-block-start: var(--space-1);
-      font-size: var(--text-sm);
-    }
-    .hint {
-      color: var(--color-muted);
-    }
-    .error {
-      color: var(--color-danger);
-      font-weight: var(--weight-medium);
+    mat-hint,
+    mat-error {
+      padding-block: var(--space-1);
+      font-size: 0.875rem;
+      line-height: 1.4;
     }
   `,
 })
@@ -97,6 +88,9 @@ export class TextField {
   readonly rows = input<number>();
   readonly hint = input('');
   readonly error = input<string | null>(null);
+
+  /** The page decides what is wrong, not the validators of the control. */
+  protected readonly matcher: ErrorStateMatcher = { isErrorState: () => this.error() !== null };
 
   private readonly field =
     viewChild.required<ElementRef<HTMLInputElement | HTMLTextAreaElement>>('field');

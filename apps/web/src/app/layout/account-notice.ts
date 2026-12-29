@@ -15,7 +15,7 @@ import { AccountNotices } from '../core/errors/account-notices';
   template: `
     <div role="alert">
       @if (notices.restriction(); as restriction) {
-        <p>
+        <p class="notice">
           @if (restriction.type === 'ban') {
             Your account is banned.
           } @else if (restriction.expiresAt) {
@@ -26,7 +26,7 @@ import { AccountNotices } from '../core/errors/account-notices';
           <a routerLink="/account/restricted">What this means and how to appeal</a>
         </p>
       } @else if (notices.emailUnverified()) {
-        <p>
+        <p class="notice">
           Confirm your email address to post, comment and upload.
           <a routerLink="/account/confirm-email">Confirm your email address</a>
         </p>
@@ -35,14 +35,8 @@ import { AccountNotices } from '../core/errors/account-notices';
   `,
   styles: `
     p {
-      padding: var(--space-3) var(--space-4);
-      background: var(--color-warning-soft);
-      color: var(--color-warning);
+      margin: var(--space-4) var(--space-4) 0;
       text-align: center;
-    }
-    a {
-      color: inherit;
-      font-weight: var(--weight-medium);
     }
   `,
 })

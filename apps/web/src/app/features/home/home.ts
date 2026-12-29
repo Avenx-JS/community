@@ -11,6 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { feedFindFeed } from '../../core/api/generated/fn/posts/feed-find-feed';
@@ -26,7 +27,6 @@ import { describePage } from '../../core/rendering/page-meta';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
-import { Button } from '../../shared/ui/button';
 import { Choice, ChoiceLinks, pick } from '../../shared/ui/choice-links';
 import { Pager, readPage } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
@@ -56,7 +56,7 @@ interface ShownPosts {
 @Component({
   selector: 'app-home',
   imports: [
-    Button,
+    MatButton,
     ChoiceLinks,
     EmptyState,
     ErrorState,
@@ -106,7 +106,7 @@ interface ShownPosts {
           @if (showsFeed() && query().page === 1) {
             <a
               #publicPosts
-              appButton
+              matButton="outlined"
               [routerLink]="[]"
               queryParamsHandling="merge"
               [queryParams]="{ source: 'public' }"
@@ -136,12 +136,12 @@ interface ShownPosts {
   styles: `
     :host {
       display: block;
-      max-inline-size: 48rem;
+      max-inline-size: 46rem;
       margin-inline: auto;
     }
     .controls {
       display: grid;
-      gap: var(--space-2);
+      gap: var(--space-1);
     }
     .posts {
       display: grid;

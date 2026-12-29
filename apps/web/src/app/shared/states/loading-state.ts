@@ -1,9 +1,12 @@
 import { Component, input } from '@angular/core';
+import { MatProgressBar } from '@angular/material/progress-bar';
 
 /** Something is loading. An `<app-skeleton>` inside shows what will be there. */
 @Component({
   selector: 'app-loading-state',
+  imports: [MatProgressBar],
   template: `
+    <mat-progress-bar mode="indeterminate" aria-hidden="true" />
     <p role="status">{{ label() }}</p>
     <ng-content />
   `,
@@ -12,8 +15,13 @@ import { Component, input } from '@angular/core';
     :host {
       display: block;
     }
+    mat-progress-bar {
+      overflow: hidden;
+      border-radius: 999px;
+    }
     p {
-      color: var(--color-muted);
+      font-size: 0.875rem;
+      color: var(--mat-sys-on-surface-variant);
     }
   `,
 })

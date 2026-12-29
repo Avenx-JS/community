@@ -1,5 +1,7 @@
 import { Component, input } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { Params, RouterLink } from '@angular/router';
+import { Icon } from './icon';
 
 export interface Choice {
   readonly label: string;
@@ -22,20 +24,26 @@ export function pick<T extends readonly Choice[]>(
  */
 @Component({
   selector: 'app-choice-links',
-  imports: [RouterLink],
+  imports: [Icon, MatButton, RouterLink],
   template: `
     <nav [attr.aria-label]="label()">
       <span class="label" aria-hidden="true">{{ label() }}</span>
       <ul>
         @for (choice of choices(); track choice.value) {
+          @let chosen = choice.value === current();
           <li>
             <a
+              [matButton]="chosen ? 'tonal' : 'text'"
               [routerLink]="[]"
               queryParamsHandling="merge"
               [queryParams]="paramsFor(choice.value)"
-              [attr.aria-current]="choice.value === current() ? 'true' : null"
-              >{{ choice.label }}</a
+              [attr.aria-current]="chosen ? 'true' : null"
             >
+              @if (chosen) {
+                <app-icon matButtonIcon name="check" />
+              }
+              <span>{{ choice.label }}</span>
+            </a>
           </li>
         }
       </ul>
@@ -49,11 +57,12 @@ export function pick<T extends readonly Choice[]>(
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-2);
+      gap: var(--space-1) var(--space-2);
     }
     .label {
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      min-inline-size: 2.5rem;
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.875rem;
     }
     ul {
       display: flex;
@@ -62,22 +71,11 @@ export function pick<T extends readonly Choice[]>(
       padding: 0;
       list-style: none;
     }
+    a:not([aria-current]) {
+      --mat-button-text-label-text-color: var(--mat-sys-on-surface-variant);
+    }
     a {
-      display: inline-flex;
-      align-items: center;
-      min-block-size: var(--control-size);
-      padding-inline: var(--space-3);
-      border-radius: var(--radius-full);
-      color: var(--color-text);
-      text-decoration: none;
-    }
-    a:hover {
-      background: var(--color-hover);
-    }
-    a[aria-current] {
-      background: var(--color-accent-soft);
-      color: var(--color-link);
-      font-weight: var(--weight-medium);
+      --mat-button-tonal-horizontal-padding: 16px;
     }
   `,
 })

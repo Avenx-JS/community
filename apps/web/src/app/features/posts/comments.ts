@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommentResponse, PostResponse } from '../../core/api/generated/models';
 import { RETURN_URL } from '../../core/auth/return-url';
@@ -20,7 +21,6 @@ import { Toasts } from '../../core/toasts/toasts';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
-import { Button } from '../../shared/ui/button';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { CommentForm } from './comment-form';
 import { CommentList } from './comment-list';
@@ -30,7 +30,7 @@ import { Branch, Threads } from './thread';
 @Component({
   selector: 'app-comments',
   imports: [
-    Button,
+    MatButton,
     CommentForm,
     CommentList,
     EmptyState,
@@ -48,7 +48,7 @@ import { Branch, Threads } from './thread';
         <app-comment-form [postId]="post().id" (published)="published($event)" />
       } @else if (session.settled()) {
         <p>
-          <a appButton [routerLink]="['/auth/login']" [queryParams]="returnQuery()"
+          <a matButton="filled" [routerLink]="['/auth/login']" [queryParams]="returnQuery()"
             >Sign in to comment</a
           >
         </p>
@@ -72,14 +72,15 @@ import { Branch, Threads } from './thread';
     </section>
   `,
   styles: `
-    section {
-      margin-block-start: var(--space-4);
-      padding-block-start: var(--space-6);
-      border-block-start: 1px solid var(--color-border);
+    :host {
+      display: block;
     }
-    .notice {
-      color: var(--color-muted);
-      font-style: italic;
+    section {
+      margin-block-start: var(--space-8);
+    }
+    app-comment-list {
+      display: block;
+      margin-block-start: var(--space-6);
     }
   `,
 })

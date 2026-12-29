@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 
-/** A short label on content, such as "NSFW" or "Locked". */
+/** A short label, such as "Pinned". The words carry the meaning, not the colour. */
 @Component({
   selector: 'app-badge',
   template: '<ng-content />',
@@ -9,28 +9,30 @@ import { Component, input } from '@angular/core';
     :host {
       display: inline-flex;
       align-items: center;
-      padding: 0 var(--space-2);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-full);
-      background: var(--color-surface);
-      color: var(--color-muted);
-      font-size: var(--text-sm);
-      font-weight: var(--weight-medium);
-      line-height: 1.6;
+      gap: var(--space-1);
+      padding: 0.125rem 0.625rem;
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container-high);
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      line-height: 1.5;
       white-space: nowrap;
     }
     :host([data-tone='danger']) {
-      border-color: transparent;
-      background: var(--color-danger-soft);
-      color: var(--color-danger);
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
     }
     :host([data-tone='warning']) {
-      border-color: transparent;
-      background: var(--color-warning-soft);
-      color: var(--color-warning);
+      background: var(--app-warning-container);
+      color: var(--app-on-warning-container);
+    }
+    :host([data-tone='accent']) {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
     }
   `,
 })
 export class Badge {
-  readonly tone = input<'neutral' | 'danger' | 'warning'>('neutral');
+  readonly tone = input<'neutral' | 'accent' | 'danger' | 'warning'>('neutral');
 }

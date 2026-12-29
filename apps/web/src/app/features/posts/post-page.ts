@@ -10,6 +10,8 @@ import {
   resource,
   viewChild,
 } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatCard } from '@angular/material/card';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { postsFindOne } from '../../core/api/generated/fn/posts/posts-find-one';
@@ -25,7 +27,8 @@ import { MentionText } from '../../shared/content/mention-text';
 import { isCovered, PostLabels } from '../../shared/content/post-labels';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
-import { Button } from '../../shared/ui/button';
+import { Avatar } from '../../shared/ui/avatar';
+import { Icon } from '../../shared/ui/icon';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { Comments } from './comments';
 
@@ -33,11 +36,14 @@ import { Comments } from './comments';
 @Component({
   selector: 'app-post-page',
   imports: [
-    Button,
+    MatButton,
+    Avatar,
     Byline,
     Comments,
     ErrorState,
+    Icon,
     LoadingState,
+    MatCard,
     MentionText,
     PostLabels,
     RouterLink,
@@ -45,131 +51,157 @@ import { Comments } from './comments';
     VoteButtons,
   ],
   template: `
-    <h1>{{ heading() }}</h1>
-    @if (notFound()) {
-      <p>This post does not exist, was removed, or is only for members of its community.</p>
-      <p><a routerLink="/">Go to the home page</a></p>
-    } @else if (post.error(); as error) {
-      <app-error-state [error]="describe(error)" (retry)="post.reload()" />
-    } @else if (post.hasValue()) {
-      @let post = this.post.value();
-      <article class="stack" aria-label="Post">
-        <p class="where">
-          <a class="community" [routerLink]="['/communities', post.community_name]">{{
-            post.community_name
-          }}</a>
-          <span aria-hidden="true"> · </span>
-          <app-byline
-            [author]="post.author_username"
-            [createdAt]="post.created_at"
-            [editedAt]="post.edited_at"
-          />
-        </p>
-        <app-post-labels [post]="post" />
-        @if (post.removed) {
-          <p class="notice">
-            A moderator removed this post. Only moderators see it.
-            @if (post.removal_reason; as reason) {
-              Reason: {{ reason }}
-            }
+    <mat-card class="stack" appearance="outlined">
+      @if (post.hasValue()) {
+        @let post = this.post.value();
+        <div class="where">
+          <app-avatar shape="square" [name]="post.community_name" />
+          <p>
+            <a class="community" [routerLink]="['/communities', post.community_name]">{{
+              post.community_name
+            }}</a>
+            <app-byline
+              [author]="post.author_username"
+              [createdAt]="post.created_at"
+              [editedAt]="post.edited_at"
+            />
           </p>
-        }
-        @if (covered()) {
-          <div class="cover">
-            <p>
-              {{
-                post.nsfw || post.community_nsfw
-                  ? 'This post is marked as not safe for work.'
-                  : 'This post contains spoilers.'
-              }}
+        </div>
+      }
+      <h1>{{ heading() }}</h1>
+      @if (notFound()) {
+        <p>This post does not exist, was removed, or is only for members of its community.</p>
+        <p><a routerLink="/">Go to the home page</a></p>
+      } @else if (post.error(); as error) {
+        <app-error-state [error]="describe(error)" (retry)="post.reload()" />
+      } @else if (post.hasValue()) {
+        @let post = this.post.value();
+        <article class="stack" aria-label="Post">
+          <app-post-labels [post]="post" />
+          @if (post.removed) {
+            <p class="notice">
+              A moderator removed this post. Only moderators see it.
+              @if (post.removal_reason; as reason) {
+                Reason: {{ reason }}
+              }
             </p>
-            <button appButton type="button" (click)="reveal()">Show the post</button>
-          </div>
-        } @else {
-          <div #body class="body" tabindex="-1">
-            @if (post.media; as media) {
-              @if (media.kind === 'image') {
-                <img
-                  alt="Image of the post"
-                  [src]="mediaUrls.of(media)"
-                  [attr.width]="media.width"
-                  [attr.height]="media.height"
-                />
-              } @else {
-                <video controls preload="metadata" [src]="mediaUrls.of(media)">
-                  Your browser cannot play this video.
-                </video>
+          }
+          @if (covered()) {
+            <div class="cover">
+              <app-icon name="visibility_off" />
+              <p>
+                {{
+                  post.nsfw || post.community_nsfw
+                    ? 'This post is marked as not safe for work.'
+                    : 'This post contains spoilers.'
+                }}
+              </p>
+              <button matButton="outlined" type="button" (click)="reveal()">Show the post</button>
+            </div>
+          } @else {
+            <div #body class="body" tabindex="-1">
+              @if (post.media; as media) {
+                @if (media.kind === 'image') {
+                  <img
+                    alt="Image of the post"
+                    [src]="mediaUrls.of(media)"
+                    [attr.width]="media.width"
+                    [attr.height]="media.height"
+                  />
+                } @else {
+                  <video controls preload="metadata" [src]="mediaUrls.of(media)">
+                    Your browser cannot play this video.
+                  </video>
+                }
               }
-            }
-            @if (post.content; as content) {
-              @if (link(); as link) {
-                <p>
-                  <a rel="nofollow ugc noopener noreferrer" [href]="link">{{ content }}</a>
-                </p>
-              } @else {
-                <p class="text"><app-mention-text [text]="content" /></p>
+              @if (post.content; as content) {
+                @if (link(); as link) {
+                  <p>
+                    <a rel="nofollow ugc noopener noreferrer" [href]="link">{{ content }}</a>
+                  </p>
+                } @else {
+                  <p class="text"><app-mention-text [text]="content" /></p>
+                }
               }
-            }
-          </div>
-        }
-        <app-vote-buttons
-          target="post"
-          label="Vote on the post"
-          [item]="post"
-          [disabled]="!!post.removed"
-        />
-      </article>
-      <app-comments [post]="post" [returnUrl]="router.url" />
-    } @else {
-      <app-loading-state label="Loading the post…">
-        <app-skeleton [lines]="5" />
-      </app-loading-state>
+            </div>
+          }
+          <app-vote-buttons
+            target="post"
+            label="Vote on the post"
+            [item]="post"
+            [disabled]="!!post.removed"
+          />
+        </article>
+      } @else {
+        <app-loading-state label="Loading the post…">
+          <app-skeleton [lines]="5" />
+        </app-loading-state>
+      }
+    </mat-card>
+    @if (post.hasValue()) {
+      <app-comments [post]="post.value()" [returnUrl]="router.url" />
     }
   `,
   host: { class: 'stack' },
   styles: `
     :host {
       display: block;
-      max-inline-size: 48rem;
+      max-inline-size: 46rem;
       margin-inline: auto;
     }
+    mat-card {
+      padding: var(--space-4);
+    }
     .where {
-      color: var(--color-muted);
-      font-size: var(--text-sm);
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      line-height: 1.35;
     }
     .community {
-      color: inherit;
-      font-weight: var(--weight-medium);
+      display: block;
+      inline-size: fit-content;
+      color: var(--mat-sys-on-surface);
+      font-weight: 650;
+      text-decoration: none;
     }
-    .notice {
-      padding: var(--space-3) var(--space-4);
-      border-radius: var(--radius-sm);
-      background: var(--color-warning-soft);
-      color: var(--color-warning);
+    .community:hover {
+      text-decoration: underline;
     }
     .cover {
       display: grid;
-      justify-items: start;
+      justify-items: center;
       gap: var(--space-3);
-      padding: var(--space-6) var(--space-4);
-      border: 1px dashed var(--color-control);
-      border-radius: var(--radius-md);
+      padding: var(--space-8) var(--space-4);
+      border-radius: 20px;
+      background: var(--mat-sys-surface-container);
+      text-align: center;
+    }
+    .cover app-icon {
+      font-size: 1.5rem;
     }
     .body {
       display: grid;
       gap: var(--space-4);
+      font-size: 1.0625rem;
     }
     .text {
       white-space: pre-wrap;
     }
     img,
     video {
-      max-inline-size: 100%;
+      inline-size: 100%;
       block-size: auto;
-      border-radius: var(--radius-md);
+      border-radius: 20px;
+      background: var(--mat-sys-surface-container);
     }
     a {
       overflow-wrap: anywhere;
+    }
+    @media (min-width: 40rem) {
+      mat-card {
+        padding: var(--space-6);
+      }
     }
   `,
 })

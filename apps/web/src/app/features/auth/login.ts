@@ -1,5 +1,6 @@
 import { Component, effect, inject, input, untracked } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { urlAfterSignIn } from '../../core/auth/guards';
 import { Session } from '../../core/auth/session';
@@ -9,11 +10,10 @@ import { describeError } from '../../core/errors/describe-error';
 import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 
 @Component({
   selector: 'app-login',
-  imports: [Button, ErrorState, RouterLink, TextField],
+  imports: [MatButton, ErrorState, RouterLink, TextField],
   // method="post", here and in the other forms: if one is ever sent without
   // JavaScript, the password must not end up in the URL.
   template: `
@@ -40,7 +40,7 @@ import { Button } from '../../shared/ui/button';
       @if (error(); as description) {
         <app-error-state [error]="description" [retryable]="false" />
       }
-      <button appButton type="submit" variant="primary">
+      <button matButton="filled" type="submit">
         {{ busy() ? 'Signing in…' : 'Sign in' }}
       </button>
     </form>

@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { Badge } from '../ui/badge';
+import { Icon } from '../ui/icon';
 
 /** What the labels of a post are read from; a post of the API fits. */
 export interface LabelledPost {
@@ -20,7 +21,7 @@ export function isCovered(post: LabelledPost): boolean {
 /** The badges of a post. Empty, and takes no space, without any. */
 @Component({
   selector: 'app-post-labels',
-  imports: [Badge],
+  imports: [Badge, Icon],
   template: `
     @if (post().removed) {
       <app-badge tone="danger">Removed</app-badge>
@@ -32,10 +33,10 @@ export function isCovered(post: LabelledPost): boolean {
       <app-badge tone="warning">Spoiler</app-badge>
     }
     @if (post().pinned_at) {
-      <app-badge>Pinned</app-badge>
+      <app-badge tone="accent"><app-icon name="keep" />Pinned</app-badge>
     }
     @if (post().locked_at) {
-      <app-badge>Locked</app-badge>
+      <app-badge><app-icon name="lock" />Locked</app-badge>
     }
     @if (post().flair; as flair) {
       <app-badge>{{ flair.text }}</app-badge>
@@ -47,7 +48,7 @@ export function isCovered(post: LabelledPost): boolean {
       flex-wrap: wrap;
       gap: var(--space-2);
     }
-    :host:empty {
+    :host(:empty) {
       display: none;
     }
   `,

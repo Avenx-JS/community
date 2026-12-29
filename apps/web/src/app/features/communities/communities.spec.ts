@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component, RESPONSE_INIT, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta, Title } from '@angular/platform-browser';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
@@ -98,6 +99,7 @@ describe('community pages', () => {
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         provideHttpClientTesting(),
         provideRouter(
           [
@@ -335,7 +337,7 @@ describe('community pages', () => {
       answers['POST /communities/gardening/join-requests'] = [201, { status: 'pending' }];
       button('Ask to join')!.click();
       await settle();
-      page
+      document
         .querySelector('#join-request')!
         .dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
       await settle();
@@ -363,11 +365,11 @@ describe('community pages', () => {
       answers['GET /communities/gardening'] = [200, community({ visibility: 'restricted' })];
       answers['GET /communities/gardening/subscription'] = [200, { subscribed: true }];
       answers['DELETE /communities/gardening/subscribe'] = [204, null];
-      const { page, button, settle } = await open('/communities/gardening');
+      const { button, settle } = await open('/communities/gardening');
       button('Leave')!.click();
       await settle();
       expect(sent.some((it) => it.startsWith('DELETE'))).toBe(false);
-      page.querySelector<HTMLButtonElement>('dialog button[data-variant=danger]')!.click();
+      document.querySelector<HTMLButtonElement>('[role=dialog] button.danger')!.click();
       await settle();
       expect(sent).toContain('DELETE /communities/gardening/subscribe');
       expect(button('Ask to join')).toBeDefined();

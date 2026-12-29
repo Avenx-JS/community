@@ -1,56 +1,52 @@
 # Components of the web client
 
 **Status:** accepted
-**Date:** 2026-12-17
-**Issue:** [#129](https://github.com/Avenx-JS/community/issues/129)
+**Date:** 2026-12-29
+**Replaces:** the decision of 2026-12-17 to build our own components
+([#129](https://github.com/Avenx-JS/community/issues/129))
 
 ## Decision
 
-We build our own components, and take the behaviour from the first of these that
-has it:
+We use [Angular Material](https://material.angular.dev/) and put our own theme on
+top of it. In this order:
 
-1. **The HTML element**, such as `<dialog>`, `<select>` or `<button>`.
-2. **[Angular Aria](https://angular.dev/guide/aria/overview)**, for patterns HTML
-   has no element for, such as a menu, tabs or a combobox.
-3. **[Angular CDK](https://material.angular.dev/cdk/categories)**, for what is left,
-   such as positioning an overlay or virtual scrolling.
-
-Neither package is installed yet, because nothing needs it so far. The first
-component that does adds it. We do not write keyboard handling for such a pattern
-ourselves.
+1. **The Material component**, with its tokens set in `src/styles/_theme.scss`.
+2. **[Angular CDK](https://material.angular.dev/cdk/categories)**, for behaviour
+   without a component.
+3. **Our own component**, for what is specific to a community (votes, posts,
+   avatars) or where Material does not fit. The navigation is one: it is a bar at
+   the bottom on phones, a rail on tablets and a list on wide screens.
 
 ## Why
 
+The first decision was for our own components, mainly because of the bundle size.
+In practice the client looked unfinished, and every further component would have
+cost design work that Material has already done.
+
 | Criterion | Own components | Angular Material |
 | --- | --- | --- |
-| Accessibility | The browser, Aria and the CDK provide focus and keyboard handling. Labels, contrast and the right choice of pattern are our job | Tested and complete |
-| Design freedom | Full: our tokens are the only styles | Material Design. Anything beyond its theme tokens works against the library |
-| Bundle size | Only what we use | Over the warning before the first feature, see below |
-| Maintenance | We maintain a handful of small components | Less code of our own, but major versions can change markup and styles |
+| Look | Everything is ours to design | A complete, consistent base that a theme makes ours |
+| Accessibility | Focus and keyboard handling partly on us | Tested; labels and contrast stay our job |
+| Bundle size | Smaller | Larger, see below |
+| Maintenance | More code of our own | Major versions can change markup and styles |
 
-Bundle size decided it. Measured with the production build of this client
-(Angular 21.2), everything loaded at the start; the budget warns at 500 kB:
+The price is the size of what loads at the start, measured with the production
+build (Angular 21.2):
 
 | Initial bundle | Raw | Transferred |
 | --- | --- | --- |
-| Before this change | 287 kB | 84 kB |
-| With the dialog of the CDK | 343 kB | 97 kB |
-| With the menu of Angular Aria | 318 kB | 91 kB |
-| With button, form field, dialog and snack bar of Angular Material | 566 kB | 137 kB |
-| **With our shell, theme and components** | **319 kB** | **92 kB** |
+| Own shell, theme and components (2026-12-17) | 319 kB | 92 kB |
+| Angular Material, with all pages built so far (2026-12-29) | 603 kB | 162 kB |
 
-The rows in between add only the named parts to the first one.
+Part of the difference are the features added in between. The budget in
+`angular.json` now warns at 650 kB instead of 500 kB; the error stays at 1 MB.
+Pages are rendered on the server, so their content shows before the scripts load.
 
 ## Consequences
 
-- **Accessibility is on us.** A new shared component is checked with the keyboard, in
-  both themes and at a width of 320 px before it is merged.
-- **Angular Aria is a developer preview in version 21**, so its API may change in an
-  update. Use it only inside components in `shared`, never directly in a feature.
-- **Complex widgets cost more.** A date picker or a rich text editor would be much
-  work. Choose a single library for such a case, and load it with its feature.
-
-## When to reconsider
-
-- We need many complex widgets, for example for administration.
-- Accessibility defects in our own components keep coming back.
+- **Overrides go through the `mat.*-overrides` mixins.** CSS on the inner classes of
+  Material breaks with updates; the few exceptions are in `src/styles/_base.scss`.
+- **Update `@angular/material` and `@angular/cdk` together with Angular.**
+- **Load heavy components with their feature**, not in the shell.
+- A new component is still checked with the keyboard, in both themes and at a
+  width of 320 px.

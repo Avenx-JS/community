@@ -1,95 +1,72 @@
 import {
-  afterRenderEffect,
   Component,
-  ElementRef,
+  DestroyRef,
+  effect,
   inject,
-  InjectionToken,
   input,
   model,
+  TemplateRef,
+  untracked,
   viewChild,
+  ViewContainerRef,
 } from '@angular/core';
-import { Button } from './button';
-
-// Per application, not per module: the server renders all pages with the same
-// modules, and a page must not depend on those before it.
-const NEXT_ID = new InjectionToken<() => number>('next dialog ID', {
-  factory: () => {
-    let count = 0;
-    return () => ++count;
-  },
-});
+import { MatIconButton } from '@angular/material/button';
+import {
+  MatDialog,
+  MatDialogActions,
+  MatDialogContent,
+  MatDialogRef,
+  MatDialogTitle,
+} from '@angular/material/dialog';
+import { Icon } from './icon';
 
 /**
- * A modal dialog. The native element keeps the focus inside, closes on Escape
- * and gives the focus back to where it was.
+ * A Material dialog that is written where it belongs in the page. It keeps the
+ * focus inside, closes on Escape and gives the focus back to where it was.
  *
  *     <app-dialog heading="Delete this post?" [(open)]="deleting">
  *       <p>This cannot be undone.</p>
- *       <button dialogAction appButton type="button" (click)="deleting.set(false)">Cancel</button>
- *       <button dialogAction appButton type="button" variant="danger" (click)="delete()">Delete</button>
+ *       <button dialogAction matButton type="button" (click)="deleting.set(false)">Cancel</button>
+ *       <button dialogAction matButton="filled" class="danger" type="button" (click)="delete()">Delete</button>
  *     </app-dialog>
  *
- * Keep it in the page and change `open`: inside an `@if` it would disappear
- * without giving the focus back. Show errors inside, as the rest of the page is
- * out of reach. A click beside it does not close it, or typed text would be lost.
+ * Show errors inside, as the rest of the page is out of reach. A click beside it
+ * does not close it, or typed text would be lost.
  */
 @Component({
   selector: 'app-dialog',
-  imports: [Button],
+  imports: [Icon, MatDialogActions, MatDialogContent, MatDialogTitle, MatIconButton],
   template: `
-    <dialog #dialog [attr.aria-labelledby]="headingId" (close)="open.set(false)">
+    <ng-template #content>
       <header>
-        <h2 #title tabindex="-1" [id]="headingId">{{ heading() }}</h2>
-        <button
-          appButton
-          type="button"
-          variant="quiet"
-          aria-label="Close"
-          (click)="open.set(false)"
-        >
-          <span aria-hidden="true">✕</span>
+        <h2 mat-dialog-title tabindex="-1">{{ heading() }}</h2>
+        <button matIconButton type="button" aria-label="Close" (click)="open.set(false)">
+          <app-icon name="close" />
         </button>
       </header>
-      <div class="stack"><ng-content /></div>
-      <footer><ng-content select="[dialogAction]" /></footer>
-    </dialog>
+      <mat-dialog-content class="stack"><ng-content /></mat-dialog-content>
+      <mat-dialog-actions align="end"><ng-content select="[dialogAction]" /></mat-dialog-actions>
+    </ng-template>
   `,
+  // The host is empty: the dialog opens in an overlay.
   styles: `
-    dialog {
-      inline-size: min(32rem, 100% - 2 * var(--space-4));
-      max-block-size: calc(100% - 2 * var(--space-4));
-      margin: auto;
-      padding: var(--space-6);
-      overflow: auto;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface);
-      box-shadow: var(--shadow-raised);
-      color: var(--color-text);
-    }
-    dialog::backdrop {
-      background: var(--color-backdrop);
+    :host {
+      display: none;
     }
     header {
       display: flex;
       align-items: start;
       justify-content: space-between;
-      gap: var(--space-4);
-      margin-block-end: var(--space-4);
+      padding-block-start: var(--space-3);
+      padding-inline-end: var(--space-3);
     }
     h2 {
       min-inline-size: 0;
-      padding-block: var(--space-2);
+      overflow-wrap: anywhere;
     }
-    footer {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: end;
-      gap: var(--space-3);
-      margin-block-start: var(--space-6);
-    }
-    footer:empty {
-      display: none;
+    mat-dialog-actions {
+      gap: var(--space-2);
+      padding: var(--space-4) var(--space-6) var(--space-6);
     }
   `,
 })
@@ -97,19 +74,46 @@ export class Dialog {
   readonly heading = input.required<string>();
   readonly open = model(false);
 
-  protected readonly headingId = `dialog-${inject(NEXT_ID)()}`;
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
+  private readonly dialogs = inject(MatDialog);
+  private readonly container = inject(ViewContainerRef);
+  private readonly content = viewChild.required<TemplateRef<unknown>>('content');
+  private shown: MatDialogRef<unknown> | null = null;
 
   constructor() {
-    afterRenderEffect(() => {
-      const dialog = this.dialog().nativeElement;
-      if (this.open() && !dialog.open) {
-        dialog.showModal();
-        // Otherwise the focus starts on the close button.
-        this.title().nativeElement.focus();
-      } else if (!this.open() && dialog.open) {
-        dialog.close();
+    effect(() => {
+      const open = this.open();
+      const content = this.content();
+      untracked(() => {
+        if (open && !this.shown) {
+          this.show(content);
+        } else if (!open) {
+          this.shown?.close();
+        }
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.shown?.close());
+  }
+
+  private show(content: TemplateRef<unknown>): void {
+    const shown = this.dialogs.open(content, {
+      viewContainerRef: this.container,
+      // Otherwise the focus starts on the close button.
+      autoFocus: 'first-heading',
+      // Escape is handled below; a click beside the dialog does nothing.
+      disableClose: true,
+      width: '34rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    this.shown = shown;
+    shown.keydownEvents().subscribe((event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.open.set(false);
+      }
+    });
+    shown.beforeClosed().subscribe(() => {
+      if (this.shown === shown) {
+        this.shown = null;
       }
     });
   }

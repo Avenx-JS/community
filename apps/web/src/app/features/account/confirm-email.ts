@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { accountEmailRequestVerification } from '../../core/api/generated/fn/auth/account-email-request-verification';
@@ -10,11 +11,10 @@ import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 
 @Component({
   selector: 'app-confirm-email',
-  imports: [Button, ErrorState, RouterLink, TextField],
+  imports: [MatButton, ErrorState, RouterLink, TextField],
   template: `
     <h1>Confirm your email address</h1>
     <div role="status">
@@ -37,10 +37,10 @@ import { Button } from '../../shared/ui/button';
         @if (error(); as description) {
           <app-error-state [error]="description" [retryable]="false" />
         }
-        <button appButton type="submit" variant="primary" [disabled]="busy()">Confirm</button>
+        <button matButton="filled" type="submit" [disabled]="busy()">Confirm</button>
       </form>
       <p>No email, or the code has expired?</p>
-      <button appButton type="button" [disabled]="busy()" (click)="requestCode()">
+      <button matButton="outlined" type="button" [disabled]="busy()" (click)="requestCode()">
         Send a new code
       </button>
     }

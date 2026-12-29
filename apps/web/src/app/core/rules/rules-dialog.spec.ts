@@ -1,6 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { provideRouter, Router } from '@angular/router';
 import { provideApi } from '../api/provide-api';
 import { Session } from '../auth/session';
@@ -41,17 +42,10 @@ describe('RulesDialog', () => {
 
   beforeEach(() => {
     user.set({ id: 'u-1', username: 'sam' });
-    // jsdom has the element, but not these methods.
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true;
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.open = false;
-      this.dispatchEvent(new Event('close'));
-    };
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         provideHttpClientTesting(),
         provideRouter([{ path: '**', component: Empty }]),
         {
@@ -80,10 +74,11 @@ describe('RulesDialog', () => {
         TestBed.tick();
       }
     };
-    const dialog = page.querySelector('dialog')!;
+    // Opens in an overlay, outside of the page.
+    const dialog = () => document.querySelector<HTMLElement>('[role=dialog]');
     const votes = [...page.querySelectorAll<HTMLElement>('app-vote-buttons')];
     const press = async (label: string) => {
-      [...dialog.querySelectorAll('button')]
+      [...dialog()!.querySelectorAll('button')]
         .find((button) => button.textContent.trim() === label)!
         .click();
       await settle();
@@ -109,8 +104,8 @@ describe('RulesDialog', () => {
       press,
       vote,
       refuse,
-      text: () => dialog.textContent.replace(/\s+/g, ' '),
-      rules: () => [...dialog.querySelectorAll('h3')].map((heading) => heading.textContent),
+      text: () => dialog()!.textContent.replace(/\s+/g, ' '),
+      rules: () => [...dialog()!.querySelectorAll('h3')].map((heading) => heading.textContent),
       /** The upvotes shown on the given post. */
       upvotes: (index = 0) =>
         votes[index].querySelector('.count[data-kind=up] [aria-hidden=true]')!.textContent.trim(),
@@ -122,18 +117,18 @@ describe('RulesDialog', () => {
   it('shows the rules after a refusal, and repeats the vote once they are accepted', async () => {
     const { http, dialog, settle, vote, refuse, press, rules, text, upvotes, voteError } =
       await open();
-    expect(dialog.open).toBe(false);
+    expect(dialog()).toBeNull();
     await vote();
     await refuse();
-    expect(dialog.open).toBe(true);
-    expect(dialog.querySelector('h2')?.textContent).toBe('Rules of gardening');
-    expect(dialog.querySelector('[role=status]')?.textContent).toContain('Loading the rules');
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.querySelector('h2')?.textContent).toBe('Rules of gardening');
+    expect(dialog()!.querySelector('[role=status]')?.textContent).toContain('Loading the rules');
 
     http.expectOne(RULES).flush(version(3, 'Be kind', 'Stay on topic'));
     await settle();
     expect(rules()).toEqual(['Be kind', 'Stay on topic']);
     // What moderators wrote is text.
-    expect(dialog.querySelector('b')).toBeNull();
+    expect(dialog()!.querySelector('b')).toBeNull();
     expect(text()).toContain('<b>No</b> insults.');
 
     await press('Accept the rules');
@@ -142,7 +137,7 @@ describe('RulesDialog', () => {
     expect(call.request.body).toEqual({ version: 3 });
     call.flush({}, { status: 201, statusText: 'Created' });
     await settle();
-    expect(dialog.open).toBe(false);
+    expect(dialog()).toBeNull();
 
     const repeated = http.expectOne('/api/posts/p-1/vote');
     expect(repeated.request.body).toEqual({ value: 1 });
@@ -159,17 +154,16 @@ describe('RulesDialog', () => {
     http.expectOne(RULES).flush(version(1, 'Be kind'));
     await settle();
     await press('Not now');
-    expect(dialog.open).toBe(false);
+    expect(dialog()).toBeNull();
     expect(upvotes()).toBe('5');
     expect(voteError()).toBe('You have to accept the rules of this community first.');
 
     await vote();
     await refuse();
-    expect(dialog.open).toBe(true);
+    expect(dialog()).not.toBeNull();
     http.expectOne(RULES).flush(version(1, 'Be kind'));
     await settle();
-    // Escape: the browser closes the dialog and reports only this.
-    dialog.close();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
     expect(upvotes()).toBe('5');
   });
@@ -185,7 +179,7 @@ describe('RulesDialog', () => {
     await settle();
     http.expectOne(RULES).flush(version(2, 'Be kind', 'No advertising'));
     await settle();
-    expect(dialog.open).toBe(true);
+    expect(dialog()).not.toBeNull();
     expect(rules()).toEqual(['Be kind', 'No advertising']);
     expect(document.activeElement?.textContent).toContain('The rules have changed');
 
@@ -200,7 +194,7 @@ describe('RulesDialog', () => {
   it('reports a failure in the dialog, and lets the user try again', async () => {
     const { http, dialog, settle, vote, refuse, press, rules } = await open();
     const failed = { status: 503, statusText: 'Unavailable' };
-    const alert = () => dialog.querySelector('[role=alert]')?.textContent;
+    const alert = () => dialog()!.querySelector('[role=alert]')?.textContent;
     await vote();
     await refuse();
     http.expectOne(RULES).flush({}, failed);
@@ -258,7 +252,7 @@ describe('RulesDialog', () => {
     await settle();
     void happen();
     await settle();
-    expect(dialog.open).toBe(false);
+    expect(dialog()).toBeNull();
     expect(upvotes()).toBe('5');
   });
 

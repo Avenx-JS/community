@@ -8,9 +8,9 @@ import {
   resource,
   viewChild,
 } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
-import { Button } from '../../shared/ui/button';
 import { Dialog } from '../../shared/ui/dialog';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { Api } from '../api/generated/api';
@@ -23,7 +23,7 @@ import { RulesConsent } from './rules-consent';
 /** Shows the rules of a community and accepts them, when `RulesConsent` asks for it. */
 @Component({
   selector: 'app-rules-dialog',
-  imports: [Button, Dialog, ErrorState, LoadingState, Skeleton],
+  imports: [MatButton, Dialog, ErrorState, LoadingState, Skeleton],
   template: `
     <app-dialog
       [heading]="'Rules of ' + (consent.request()?.community ?? 'the community')"
@@ -34,7 +34,7 @@ import { RulesConsent } from './rules-consent';
         <app-error-state [error]="describe(error)" (retry)="rules.reload()" />
       } @else if (rules.hasValue()) {
         @if (changed()) {
-          <p #notice class="changed" tabindex="-1">
+          <p #notice class="notice" tabindex="-1">
             The rules have changed in the meantime. Please read the new version.
           </p>
         } @else {
@@ -58,11 +58,11 @@ import { RulesConsent } from './rules-consent';
           <app-skeleton [lines]="4" />
         </app-loading-state>
       }
-      <button dialogAction appButton type="button" (click)="consent.request()?.answer(false)">
+      <button dialogAction matButton type="button" (click)="consent.request()?.answer(false)">
         Not now
       </button>
       @if (rules.hasValue()) {
-        <button dialogAction appButton type="button" variant="primary" (click)="accept()">
+        <button dialogAction matButton="filled" type="button" (click)="accept()">
           {{ busy() ? 'Accepting…' : 'Accept the rules' }}
         </button>
       }
@@ -78,16 +78,10 @@ import { RulesConsent } from './rules-consent';
       overflow-wrap: anywhere;
     }
     h3 {
-      font-size: var(--text-md);
+      font-size: 1rem;
     }
     .body {
       white-space: pre-wrap;
-    }
-    .changed {
-      padding: var(--space-3) var(--space-4);
-      border-radius: var(--radius-sm);
-      background: var(--color-warning-soft);
-      color: var(--color-warning);
     }
   `,
 })

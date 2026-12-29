@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
 import { Api } from '../../core/api/generated/api';
 import { appealsCreate } from '../../core/api/generated/fn/appeals/appeals-create';
 import { AccountNotices } from '../../core/errors/account-notices';
@@ -8,11 +9,10 @@ import { failureOf } from '../../core/errors/api-error';
 import { describeError } from '../../core/errors/describe-error';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorDescription, ErrorState } from '../../shared/states/error-state';
-import { Button } from '../../shared/ui/button';
 
 @Component({
   selector: 'app-restricted',
-  imports: [Button, DatePipe, ErrorState, TextField],
+  imports: [MatButton, DatePipe, ErrorState, TextField],
   template: `
     <h1>Restricted account</h1>
     @if (notices.restriction(); as restriction) {
@@ -56,9 +56,7 @@ import { Button } from '../../shared/ui/button';
             @if (error(); as description) {
               <app-error-state [error]="description" [retryable]="false" />
             }
-            <button appButton type="submit" variant="primary" [disabled]="sending()">
-              Send appeal
-            </button>
+            <button matButton="filled" type="submit" [disabled]="sending()">Send appeal</button>
           </form>
         }
       } @else {
