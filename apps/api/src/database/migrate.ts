@@ -1,4 +1,5 @@
 import { MYSQL_CHARSET } from './mysql-charset';
+import { ALLOW_PUBLIC_KEY_RETRIEVAL } from './mysql-public-key';
 import { runSqlScript } from './sql-script';
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -143,6 +144,7 @@ async function main(): Promise<void> {
     password: process.env.MYSQL_PASSWORD,
     database,
     charset: MYSQL_CHARSET,
+    allowPublicKeyRetrieval: ALLOW_PUBLIC_KEY_RETRIEVAL,
     multipleStatements: true,
   });
   const connection: MigrationConnection = {

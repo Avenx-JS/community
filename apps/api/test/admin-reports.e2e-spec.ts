@@ -208,7 +208,7 @@ describe('Admin reports API (e2e)', () => {
         result = result.filter((row) => row.assigned_to === null);
       }
       if (where.includes('assignee_user.username = ?')) {
-        const value = values[parameter++];
+        const value = values[parameter];
         result = result.filter((row) => row.assigned_to_username === value);
       }
       return result;

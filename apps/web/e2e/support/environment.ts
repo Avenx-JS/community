@@ -41,5 +41,11 @@ export async function connect(options: { database?: string } = {}): Promise<Conn
   const mysql = requireFromApi('mysql2/promise') as {
     createConnection(config: object): Promise<Connection>;
   };
-  return mysql.createConnection({ ...MYSQL, ...options, multipleStatements: true });
+  return mysql.createConnection({
+    ...MYSQL,
+    ...options,
+    // As the API does (src/database/mysql-public-key.ts).
+    allowPublicKeyRetrieval: true,
+    multipleStatements: true,
+  });
 }

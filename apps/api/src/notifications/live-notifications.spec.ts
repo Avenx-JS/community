@@ -271,7 +271,7 @@ describe('PushSubscriptionsService', () => {
       new PushSubscriptionsService(db.pool, config()).register(
         'sam',
         'token',
-        input(overrides) as never,
+        input(overrides),
         undefined,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
