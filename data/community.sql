@@ -1149,6 +1149,10 @@ CREATE TABLE auth_app_codes (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- The session of a push subscription (052_bind_push_subscriptions_to_sessions).
+ALTER TABLE push_subscriptions
+  ADD COLUMN session_id VARCHAR(36) NULL DEFAULT NULL;
+
 CREATE TABLE schema_migrations (
     version VARCHAR(64) PRIMARY KEY,
     applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -1206,4 +1210,5 @@ INSERT INTO schema_migrations (version) VALUES
     ('048_create_appeals'),
     ('049_create_community_user_notes'),
     ('050_create_community_removal_reasons'),
-    ('051_create_auth_app_codes');
+    ('051_create_auth_app_codes'),
+    ('052_bind_push_subscriptions_to_sessions');

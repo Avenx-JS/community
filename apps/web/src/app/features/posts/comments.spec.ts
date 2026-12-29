@@ -287,4 +287,24 @@ describe('Comments', () => {
     await second.settle();
     expect(second.contents()).toEqual(['Text of c-1']);
   });
+
+  it('focuses the linked comment when a comment fragment is present after loading', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/posts/p-1#comment-c-3');
+    const { tree, settle, element } = await open();
+    document.body.append(element);
+    try {
+      tree().flush({
+        comments: [
+          comment('c-1', {
+            replies: [comment('c-3', { parent_id: 'c-1' })],
+          }),
+        ],
+      });
+      await settle();
+      expect(document.activeElement).toBe(element.querySelector('#comment-c-3'));
+    } finally {
+      element.remove();
+    }
+  });
 });

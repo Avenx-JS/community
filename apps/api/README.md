@@ -2091,7 +2091,13 @@ the web client's routes exist.
 
 Login, registration, and refresh requests use atomic fixed-window counters in
 the shared MySQL `auth_rate_limits` table. Default limits are 20 login attempts
-per IP and 10 per normalized account per 15 minutes; 5 registrations per IP
+per IP and 10 per IP and normalized identifier pair per 15 minutes (retaining
+per-IP brute-force and spraying limits without letting failed attempts from
+other IPs lock out an account). Both login limits count an IPv6 client by its
+`/64` network, because a single client usually has a whole one and could
+otherwise change address to keep guessing; IPv4 addresses count in full,
+IPv4-mapped ones (`::ffff:a.b.c.d`) as the IPv4 address they carry. Further
+defaults are 5 registrations per IP
 and 3 per normalized username/email per hour; and 30 refresh attempts per IP
 and 10 per refresh token per hour. Password changes are limited to 10 per IP
 and 5 per account (the token's user ID) per hour, because the endpoint
@@ -2108,7 +2114,8 @@ same shared counters and can be reused for future API route throttles.
 
 Limits are configurable with `AUTH_LOGIN_IP_MAX`,
 `AUTH_LOGIN_IP_WINDOW_SECONDS`, `AUTH_LOGIN_ACCOUNT_MAX`,
-`AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS`, `AUTH_REGISTER_IP_MAX`,
+`AUTH_LOGIN_ACCOUNT_WINDOW_SECONDS` (scoped per IP and normalized identifier
+pair), `AUTH_REGISTER_IP_MAX`,
 `AUTH_REGISTER_IP_WINDOW_SECONDS`, `AUTH_REGISTER_ACCOUNT_MAX`,
 `AUTH_REGISTER_ACCOUNT_WINDOW_SECONDS`, `AUTH_REFRESH_IP_MAX`,
 `AUTH_REFRESH_IP_WINDOW_SECONDS`, `AUTH_REFRESH_TOKEN_MAX`,
@@ -3646,11 +3653,14 @@ when a schema property degrades to an untyped object.
 
 ## Communities
 
-`GET /communities` returns a page of communities in a stable order
-(`created_at` descending, then `id` descending). It accepts:
+`GET /communities` returns a page of communities in a stable order. It accepts:
 
 - `search`: optional, up to 100 characters; case-insensitive substring match
   against the community name and description.
+- `sort`: optional. `new` (default) is `created_at` descending, then `id` descending;
+  `name` is alphabetical; `members` puts the communities with the most members first.
+  The member count of a private community is for its members only, so `members`
+  lists private communities last, newest first, whatever their size.
 - `page`: optional, one-based page number (default `1`).
 - `limit`: optional page size from `1` to `100` (default `20`).
 
@@ -8221,6 +8231,18 @@ Configured by `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`
   the endpoint's origin is ever returned; the full URL is a capability.
   One row per endpoint: registering it again, even under another account,
   takes it over. At most `PUSH_SUBSCRIPTIONS_PER_ACCOUNT` (10).
+- **Bound to a session** (migration `052_bind_push_subscriptions_to_sessions`).
+  A subscription belongs to the session it was registered with, and is pushed to
+  only while that session can still be refreshed. After it has expired, a
+  logout, `DELETE /auth/sessions/:id`, logout-all or a password change or reset,
+  the subscription is paused (`active: false` in the list), without the browser
+  having to do anything. The row stays, so that a client can tell a paused
+  subscription from a removed one: after signing in again, it registers a
+  listed subscription that is not `current` once more, which resumes it, and
+  unsubscribes the browser if its subscription is no longer listed. When an
+  account is at its limit, a new subscription replaces the oldest paused one.
+  Subscriptions from before the migration are paused until their browser
+  registers them again.
 - **Dispatch.** Every `PUSH_DISPATCH_INTERVAL_SECONDS` (5) the dispatcher
   claims up to `PUSH_DISPATCH_BATCH` pending notifications
   (`notifications.push_dispatched_at IS NULL`) with `FOR UPDATE SKIP LOCKED`,

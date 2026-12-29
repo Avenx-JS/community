@@ -1,6 +1,6 @@
 # Rendering of the web client
 
-**Status:** accepted, set up for the home page; post and community pages follow
+**Status:** accepted, in use for the home page, the community directory and communities; post pages follow
 **Date:** 2026-12-17
 **Issue:** [#125](https://github.com/Avenx-JS/community/issues/125), setup in
 [#134](https://github.com/Avenx-JS/community/issues/134)

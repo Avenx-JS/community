@@ -20,33 +20,18 @@ import { PostListResponse } from '../../core/api/generated/models';
 import { asGuest, Session } from '../../core/auth/session';
 import { describeError } from '../../core/errors/describe-error';
 import { restoreScroll } from '../../core/navigation/restore-scroll';
+import { PostCard } from '../../core/posts/post-card';
+import { POST_SORTS, POST_TIMES, readPostOrder } from '../../core/posts/post-order';
 import { describePage } from '../../core/rendering/page-meta';
 import { EmptyState } from '../../shared/states/empty-state';
 import { ErrorState } from '../../shared/states/error-state';
 import { LoadingState } from '../../shared/states/loading-state';
 import { Button } from '../../shared/ui/button';
-import { Choice, ChoiceLinks } from '../../shared/ui/choice-links';
-import { Pager } from '../../shared/ui/pager';
+import { Choice, ChoiceLinks, pick } from '../../shared/ui/choice-links';
+import { Pager, readPage } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
-import { PostCard } from './post-card';
 
 const PAGE_SIZE = 20;
-
-const SORTS = [
-  { label: 'New', value: 'new' },
-  { label: 'Hot', value: 'hot' },
-  { label: 'Top', value: 'top' },
-  { label: 'Rising', value: 'rising' },
-] as const satisfies readonly Choice[];
-
-const TIMES = [
-  { label: 'Hour', value: 'hour' },
-  { label: 'Day', value: 'day' },
-  { label: 'Week', value: 'week' },
-  { label: 'Month', value: 'month' },
-  { label: 'Year', value: 'year' },
-  { label: 'All time', value: 'all' },
-] as const satisfies readonly Choice[];
 
 const SOURCES = [
   { label: 'Subscriptions', value: 'subscriptions' },
@@ -61,8 +46,6 @@ interface ShownPosts {
   query: { sort: string; time: string; source: string; page: number };
   user: string | null;
 }
-
-type Value<T extends readonly Choice[]> = T[number]['value'];
 
 /**
  * The start page: the feed of a signed-in user, the public posts for guests and
@@ -174,8 +157,8 @@ export class Home {
   private readonly route = inject(ActivatedRoute);
   protected readonly session = inject(Session);
   protected readonly describe = describeError;
-  protected readonly sorts = SORTS;
-  protected readonly times = TIMES;
+  protected readonly sorts = POST_SORTS;
+  protected readonly times = POST_TIMES;
   protected readonly sources = SOURCES;
   protected readonly pageSize = PAGE_SIZE;
 
@@ -186,16 +169,12 @@ export class Home {
   readonly page = input<string>();
 
   protected readonly query = computed(() => {
-    const sort = pick(SORTS, this.sort(), 'new');
-    const page = Number(this.page());
     return {
-      sort,
-      // The API takes a time with sort=top only.
-      time: pick(TIMES, sort === 'top' ? this.time() : undefined, 'all'),
+      ...readPostOrder(this.sort(), this.time()),
       source: pick(SOURCES, this.source(), 'subscriptions'),
       /** Nothing chosen: the plain address, such as after signing in. */
       isStart: !SOURCES.some(({ value }) => value === this.source()),
-      page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
+      page: readPage(this.page()),
     };
   });
 
@@ -332,12 +311,4 @@ export class Home {
       replaceUrl: true,
     });
   }
-}
-
-function pick<T extends readonly Choice[]>(
-  choices: T,
-  value: string | undefined,
-  fallback: Value<T>,
-): Value<T> {
-  return choices.find((choice) => choice.value === value)?.value ?? fallback;
 }

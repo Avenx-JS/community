@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { PostResponse } from '../../core/api/generated/models';
-import { VoteButtons } from '../../core/votes/vote-buttons';
+import { PostResponse } from '../api/generated/models';
+import { VoteButtons } from '../votes/vote-buttons';
 import { Byline } from '../../shared/content/byline';
 import { MentionText } from '../../shared/content/mention-text';
 import { isCovered, PostLabels } from '../../shared/content/post-labels';
@@ -13,8 +13,12 @@ import { isCovered, PostLabels } from '../../shared/content/post-labels';
   template: `
     <article [attr.aria-labelledby]="headingId()">
       <p class="where">
-        <span class="community">{{ post().community_name }}</span>
-        <span aria-hidden="true"> · </span>
+        @if (showCommunity()) {
+          <a class="community" [routerLink]="['/communities', post().community_name]">{{
+            post().community_name
+          }}</a>
+          <span aria-hidden="true"> · </span>
+        }
         <app-byline [author]="post().author_username" [createdAt]="post().created_at" />
       </p>
       <h2 [id]="headingId()">
@@ -47,6 +51,7 @@ import { isCovered, PostLabels } from '../../shared/content/post-labels';
       font-size: var(--text-sm);
     }
     .community {
+      color: inherit;
       font-weight: var(--weight-medium);
     }
     h2 {
@@ -71,6 +76,8 @@ import { isCovered, PostLabels } from '../../shared/content/post-labels';
 })
 export class PostCard {
   readonly post = input.required<PostResponse>();
+  /** False on the page of the community itself. */
+  readonly showCommunity = input(true);
 
   protected readonly headingId = computed(() => `post-${this.post().id}`);
 

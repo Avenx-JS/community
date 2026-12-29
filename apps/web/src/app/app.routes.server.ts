@@ -9,6 +9,8 @@ const NOT_INDEXED = { 'X-Robots-Tag': 'noindex' };
  */
 export const serverRoutes: ServerRoute[] = [
   { path: '', renderMode: RenderMode.Server },
+  { path: 'communities', renderMode: RenderMode.Server },
+  { path: 'communities/:name', renderMode: RenderMode.Server },
 
   // Every other route of app.routes.ts, with one segment and with more.
   { path: '*', renderMode: RenderMode.Client, headers: NOT_INDEXED },

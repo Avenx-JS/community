@@ -30,7 +30,7 @@ import { LoadingState } from '../../shared/states/loading-state';
 import { Avatar } from '../../shared/ui/avatar';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
-import { Choice, ChoiceLinks } from '../../shared/ui/choice-links';
+import { Choice, ChoiceLinks, pick } from '../../shared/ui/choice-links';
 import { Pager } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
 
@@ -46,14 +46,6 @@ const SORTS = [
   { label: 'New', value: 'new' },
   { label: 'Oldest', value: 'oldest' },
 ] as const satisfies readonly Choice[];
-
-function pick<T extends readonly Choice[]>(
-  choices: T,
-  value: string | undefined,
-  fallback: T[number]['value'],
-): T[number]['value'] {
-  return choices.find((choice) => choice.value === value)?.value ?? fallback;
-}
 
 function hostOf(url: string): string {
   try {
@@ -192,7 +184,9 @@ function hostOf(url: string): string {
                 <li>
                   <article class="card" [attr.aria-labelledby]="'user-post-' + post.id">
                     <p class="where">
-                      <span class="community">{{ post.community_name }}</span>
+                      <a class="community" [routerLink]="['/communities', post.community_name]">{{
+                        post.community_name
+                      }}</a>
                       <span aria-hidden="true"> · </span>
                       <app-byline [author]="post.author_username" [createdAt]="post.created_at" />
                     </p>
@@ -242,7 +236,11 @@ function hostOf(url: string): string {
                 <li>
                   <article class="card">
                     <p class="where">
-                      <span class="community">{{ comment.community_name }}</span>
+                      <a
+                        class="community"
+                        [routerLink]="['/communities', comment.community_name]"
+                        >{{ comment.community_name }}</a
+                      >
                       <span aria-hidden="true"> · </span>
                       <a [routerLink]="['/posts', comment.post_id]">{{ comment.post_title }}</a>
                       <span aria-hidden="true"> · </span>

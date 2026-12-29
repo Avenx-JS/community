@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { execSync } from 'node:child_process';
-import { PASSWORD, POST_TEXT, POST_TITLE, READER } from './support/data.ts';
+import { COMMUNITY, PASSWORD, POST_TEXT, POST_TITLE, READER, RULE } from './support/data.ts';
 
 // The rules of docs/architecture/web-rendering.md, against nginx, the renderer
 // and the API together. In this order: the last test stops the renderer.
@@ -35,6 +35,35 @@ test.describe('without JavaScript', () => {
     await expect(page.locator('meta[name=robots]')).toHaveCount(0);
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /^http.*\/$/);
   });
+
+  test('a community has its rules and posts, and can be found', async ({ page }) => {
+    const response = await page.goto(`/communities/${COMMUNITY}`);
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()['x-robots-tag']).toBeUndefined();
+    await expect(page).toHaveTitle(`${COMMUNITY} | Avenx.js Community`);
+    await expect(page.getByRole('heading', { name: RULE })).toBeVisible();
+    await expect(page.getByRole('link', { name: POST_TITLE })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in to join' })).toBeVisible();
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+      'href',
+      new RegExp(`/communities/${COMMUNITY}$`),
+    );
+
+    await page.goto('/communities');
+    await page.getByRole('searchbox').fill(COMMUNITY);
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page).toHaveURL(`/communities?search=${COMMUNITY}`);
+    await expect(page.getByRole('link', { name: COMMUNITY })).toBeVisible();
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex');
+  });
+});
+
+test('an unknown community is not found', async ({ request }) => {
+  const response = await request.get('/communities/does-not-exist');
+  expect(response.status()).toBe(404);
+  const text = await response.text();
+  expect(text).toContain('Community not found');
+  expect(text).toContain('content="noindex"');
 });
 
 test('a cookie, a token or a forged address does not change a page', async ({ request }) => {

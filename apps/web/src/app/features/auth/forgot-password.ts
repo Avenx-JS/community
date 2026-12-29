@@ -3,10 +3,11 @@ import { FormControl } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
 import { authForgotPassword } from '../../core/api/generated/fn/auth/auth-forgot-password';
+import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
 import { Button } from '../../shared/ui/button';
-import { AuthForm, emailError, fieldErrors } from './auth-form';
+import { emailError } from './auth-form';
 
 @Component({
   selector: 'app-forgot-password',
@@ -39,7 +40,7 @@ import { AuthForm, emailError, fieldErrors } from './auth-form';
   `,
   host: { class: 'narrow-page stack' },
 })
-export class ForgotPassword extends AuthForm {
+export class ForgotPassword extends SubmitForm {
   private readonly api = inject(Api);
 
   protected readonly email = new FormControl('', { nonNullable: true });

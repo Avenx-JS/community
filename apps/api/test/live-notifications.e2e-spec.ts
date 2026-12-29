@@ -48,6 +48,7 @@ import {
   COUNT_SUBSCRIPTIONS_SQL,
   DELETE_SUBSCRIPTION_SQL,
   OWN_SUBSCRIPTIONS_SQL,
+  SESSION_OF_TOKEN_SQL,
   SUBSCRIPTION_BY_ENDPOINT_SQL,
   UPSERT_SUBSCRIPTION_SQL,
 } from '../src/notifications/web-push/push-subscriptions.service';
@@ -89,7 +90,7 @@ describe('Live notifications (e2e)', () => {
   >;
   let subscriptions: Map<
     string,
-    { id: string; user_id: string; endpoint: string }
+    { id: string; user_id: string; endpoint: string; session_id: string }
   >;
   let pushes: PushRequest[];
   let pushStatus: number;
@@ -177,7 +178,13 @@ describe('Live notifications (e2e)', () => {
         return rows({ affectedRows: before - notes.length });
       }
 
-      // Push subscriptions.
+      // Push subscriptions. Each token is a session, named by its hash.
+      if (sql === SESSION_OF_TOKEN_SQL) {
+        const [hash, userId] = values as string[];
+        return rows(
+          liveTokens.get(hash) === userId ? [{ session_id: hash }] : [],
+        );
+      }
       if (sql === COUNT_SUBSCRIPTIONS_SQL) {
         return rows([
           {
@@ -193,16 +200,23 @@ describe('Live notifications (e2e)', () => {
           id: existing?.id ?? (values[0] as string),
           user_id: values[1] as string,
           endpoint: values[2] as string,
+          session_id: values[8] as string,
         });
         return rows({ affectedRows: 1 });
       }
-      const subscriptionRow = (s: { id: string; endpoint: string }) => ({
+      const subscriptionRow = (s: {
+        id: string;
+        endpoint: string;
+        session_id: string;
+      }) => ({
         id: s.id,
         endpoint: s.endpoint,
         user_agent: null,
         created_at: new Date('2026-11-13T09:00:00Z'),
         last_success_at: null,
         expires_at: null,
+        session_id: s.session_id,
+        active: liveTokens.has(s.session_id) ? 1 : 0,
       });
       if (sql === SUBSCRIPTION_BY_ENDPOINT_SQL) {
         const s = subscriptions.get(values[0] as string);
@@ -245,7 +259,9 @@ describe('Live notifications (e2e)', () => {
       if (sql === subscriptionsOfSql(count)) {
         return rows(
           [...subscriptions.values()]
-            .filter((s) => values.includes(s.user_id))
+            .filter(
+              (s) => values.includes(s.user_id) && liveTokens.has(s.session_id),
+            )
             .map((s) => ({ ...s, p256dh: UA_PUBLIC, auth: AUTH })),
         );
       }
@@ -525,6 +541,40 @@ describe('Live notifications (e2e)', () => {
         .delete(`/users/me/push-subscriptions/${id}`)
         .expect(204);
       expect(subscriptions.size).toBe(0);
+    });
+
+    it('stops pushing when the session ends, until the browser registers again', async () => {
+      const dispatcher = app.get(PushDispatcherService);
+      const created = await as('sam-token')
+        .post('/users/me/push-subscriptions')
+        .send(subscription)
+        .expect(201);
+      expect(created.body).toMatchObject({ active: true, current: true });
+
+      liveTokens.delete(hashOpaqueToken('sam-token'));
+      await expect(dispatcher.dispatchOnce()).resolves.toMatchObject({
+        claimed: 1,
+        sent: 0,
+      });
+
+      liveTokens.set(hashOpaqueToken('sam-new-token'), 'sam');
+      const { id } = created.body as { id: string };
+      const listed = await as('sam-new-token')
+        .get('/users/me/push-subscriptions')
+        .expect(200);
+      expect(listed.body).toMatchObject({
+        items: [{ id, active: false, current: false }],
+      });
+      const resumed = await as('sam-new-token')
+        .post('/users/me/push-subscriptions')
+        .send(subscription)
+        .expect(201);
+      expect(resumed.body).toMatchObject({ id, active: true, current: true });
+
+      notes.push(note('n-resumed', 'sam'));
+      await expect(dispatcher.dispatchOnce()).resolves.toMatchObject({
+        sent: 1,
+      });
     });
 
     it('refuses endpoints outside the push services', async () => {

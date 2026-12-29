@@ -1,18 +1,17 @@
-import { Component, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, inject, input } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, debounceTime, from, map, Observable, of, switchMap, tap } from 'rxjs';
 import { Api } from '../../core/api/generated/api';
 import { authUsernameAvailable } from '../../core/api/generated/fn/auth/auth-username-available';
-import { NameAvailabilityResponse } from '../../core/api/generated/models';
 import { RETURN_URL } from '../../core/auth/return-url';
 import { Session } from '../../core/auth/session';
 import { failureOf } from '../../core/errors/api-error';
+import { nameAvailability } from '../../core/forms/name-availability';
+import { fieldErrors, SubmitForm } from '../../core/forms/submit-form';
 import { TextField } from '../../shared/forms/text-field';
 import { ErrorState } from '../../shared/states/error-state';
 import { Button } from '../../shared/ui/button';
-import { AuthForm, emailError, fieldErrors, PASSWORD_HINT, passwordError } from './auth-form';
+import { emailError, PASSWORD_HINT, passwordError } from './auth-form';
 
 // The rule of the API (auth/dto).
 const USERNAME = /^[a-zA-Z0-9_]{3,50}$/;
@@ -64,7 +63,7 @@ const USERNAME = /^[a-zA-Z0-9_]{3,50}$/;
   `,
   host: { class: 'narrow-page stack' },
 })
-export class Register extends AuthForm {
+export class Register extends SubmitForm {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly session = inject(Session);
@@ -75,22 +74,10 @@ export class Register extends AuthForm {
   protected readonly username = new FormControl('', { nonNullable: true });
   protected readonly email = new FormControl('', { nonNullable: true });
   protected readonly password = new FormControl('', { nonNullable: true });
-  protected readonly availability = signal('');
+  protected readonly availability = nameAvailability(this.username, USERNAME, (username) =>
+    this.api.invoke(authUsernameAvailable, { username }),
+  );
   protected readonly passwordHint = PASSWORD_HINT;
-
-  constructor() {
-    super();
-    this.username.valueChanges
-      .pipe(
-        // The old answer is not about the new name.
-        tap(() => this.availability.set('')),
-        // The API allows 30 checks a minute.
-        debounceTime(500),
-        switchMap((name) => this.checkUsername(name.trim())),
-        takeUntilDestroyed(),
-      )
-      .subscribe((text) => this.availability.set(text));
-  }
 
   protected register(): Promise<void> {
     const username = this.username.value.trim();
@@ -122,25 +109,4 @@ export class Register extends AuthForm {
       },
     );
   }
-
-  private checkUsername(name: string): Observable<string> {
-    if (!USERNAME.test(name)) {
-      return of('');
-    }
-    return from(this.api.invoke(authUsernameAvailable, { username: name })).pipe(
-      map((answer) => describeAvailability(name, answer)),
-      // Only a convenience: registering checks again.
-      catchError(() => of('')),
-    );
-  }
-}
-
-function describeAvailability(
-  name: string,
-  { available, reason }: NameAvailabilityResponse,
-): string {
-  if (available) {
-    return `${name} is available.`;
-  }
-  return reason === 'taken' ? `${name} is already taken.` : `${name} cannot be used.`;
 }

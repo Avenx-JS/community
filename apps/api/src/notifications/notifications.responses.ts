@@ -133,6 +133,18 @@ export class PushSubscriptionResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   expires_at!: string | null;
+
+  @ApiProperty({
+    description:
+      'false while paused: the session it was registered with has ended, so ' +
+      'nothing is pushed until the browser registers it again.',
+  })
+  active!: boolean;
+
+  @ApiProperty({
+    description: 'Whether it was registered with the session of this request.',
+  })
+  current!: boolean;
 }
 
 export class PushSubscriptionListResponse {

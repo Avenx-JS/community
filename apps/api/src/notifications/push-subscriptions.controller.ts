@@ -49,8 +49,11 @@ export class PushSubscriptionsController {
       'GET /users/me/push-subscriptions as applicationServerKey. The endpoint ' +
       "must be https on one of the operator's push service hosts " +
       '(PUSH_ALLOWED_HOSTS). Registering the same endpoint again updates ' +
-      'it, also under another account. At most ' +
-      'PUSH_SUBSCRIPTIONS_PER_ACCOUNT (default 10) per account. Pushes ' +
+      'it, also under another account. It is bound to the session of the ' +
+      'request: once that has expired or was ended, the subscription is ' +
+      'paused until the browser registers it again. At most ' +
+      'PUSH_SUBSCRIPTIONS_PER_ACCOUNT (default 10) per account; a new one ' +
+      'replaces the oldest paused one beyond that. Pushes ' +
       'follow your push_notifications preference and, for new posts, each ' +
       "community's notification preferences; a subscription the push " +
       'service reports gone (404, 410), or that keeps failing, is removed.',
@@ -71,6 +74,7 @@ export class PushSubscriptionsController {
   ) {
     return this.subscriptions.register(
       request.user.id,
+      request.accessToken,
       body,
       request.headers['user-agent'],
     );
@@ -81,12 +85,14 @@ export class PushSubscriptionsController {
     summary: 'List your Web Push subscriptions',
     description:
       'With whether push is enabled and the VAPID public key to subscribe ' +
-      'with. Endpoints are shown by origin only.',
+      'with. Endpoints are shown by origin only. A subscription that is not ' +
+      'active is paused; one that is not current was registered with another ' +
+      'session.',
   })
   @ApiAuthenticated()
   @ApiOkResponse({ type: PushSubscriptionListResponse })
   list(@Req() request: AuthenticatedRequest) {
-    return this.subscriptions.list(request.user.id);
+    return this.subscriptions.list(request.user.id, request.accessToken);
   }
 
   @Delete(':id')

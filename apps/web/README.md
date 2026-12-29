@@ -190,6 +190,8 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
   which reach the page as inputs (`withComponentInputBinding`). Reload, a shared
   link and Back then show the same view. `<app-choice-links>` and `<app-pager>`
   write them; the page treats an unknown value as the default.
+- A page with a form extends `SubmitForm` (`core/forms`), which checks the fields,
+  sends once at a time and shows the failure.
 - What users wrote is rendered by interpolation, as text: never `[innerHTML]`. A
   link from a user opens only if it starts with `http://` or `https://`, with
   `rel="nofollow ugc noopener noreferrer"`.
@@ -211,6 +213,7 @@ The shell (`layout/shell.ts`) surrounds every page with the header, the notices 
 | `<app-choice-links>` | Links that set one query parameter, the current one marked |
 | `<app-pager>` | Previous and next page, on the `page` query parameter |
 | `<app-vote-buttons>` (`core/votes`) | Thumbs up and down on a post or comment, each with its own count (`1.2K`, the exact number for screen readers): shown at once, taken back if the API refuses |
+| `<app-post-card>` (`core/posts`) | A post in a list; `post-order.ts` next to it has the orders of such a list and reads them from the query |
 
 `inject(Toasts).show('Post saved.')` (`core/toasts`) confirms something briefly. Errors
 belong next to the action instead, where they stay.
@@ -221,7 +224,8 @@ themes and at 320 px.
 ## Rendering
 
 Public pages are rendered on the server, always for a guest, and everything else in
-the browser. So far the home page is the only one from the server.
+the browser. The home page, the community directory and the communities come from the
+server.
 `src/app/app.routes.server.ts` lists the pages the server renders. A page that is not
 listed there is rendered in the browser and sent with `X-Robots-Tag: noindex`.
 
@@ -256,7 +260,9 @@ Without `title`, the `title` of the route is used.
 3. Render the same thing first in the browser. A loading state, if only for a moment,
    makes Angular discard the HTML of the server. `features/home/home.ts` shows how.
 4. Load again once the session is known and someone is signed in, and keep the old
-   content until the new one is there.
+   content until the new one is there: `keepShown` (`core/rendering`) does that.
+5. If the page can be about something that does not exist, call `notFoundStatus`
+   (`core/rendering`), so that the server answers `404`.
 
 An API answer of `429` or `5xx` turns the page into a `503`, as does an error in a
 component. The API being unreachable counts as well, so `npm start` without the API
@@ -269,7 +275,8 @@ reasons, the list of pages and the rules for private and removed content.
 ## End-to-end tests
 
 `npm run e2e` runs [Playwright](https://playwright.dev/) in Chromium against the
-real API and a MySQL database: from reading as a guest to a published comment
+real API and a MySQL database: from reading as a guest to a published comment, and
+from finding a community to joining and creating one
 (`e2e/flow.e2e.ts`). Playwright starts both servers itself, keeps a trace and a
 screenshot of every failure, and runs the same way locally and in CI
 (`.github/workflows/e2e.yml`, on every pull request that changes `apps/web`,

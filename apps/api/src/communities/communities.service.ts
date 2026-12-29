@@ -34,7 +34,10 @@ import { APPLY_DEFAULT_COMMUNITY_NOTIFICATIONS_SQL } from '../users/user-prefere
 import { loadMediaByIds, type MediaDto } from '../media/media-dto';
 import { RELEASE_COMMUNITY_MEDIA_SQL } from '../media/media-sql';
 import { CreateCommunityDto } from './dto/create-community.dto';
-import { ListCommunitiesDto } from './dto/list-communities.dto';
+import {
+  ListCommunitiesDto,
+  type CommunitySort,
+} from './dto/list-communities.dto';
 import { ListCommunityMembersDto } from './dto/list-community-members.dto';
 import { ListCommunityModeratorsDto } from './dto/list-community-moderators.dto';
 import { ListSubscriptionsDto } from './dto/list-subscriptions.dto';
@@ -74,6 +77,19 @@ export interface CommunityRow extends RowDataPacket {
 // Every column of a CommunityDto, for each statement that builds one.
 export const COMMUNITY_COLUMNS =
   'id, creator_id, name, description, created_at, visibility, nsfw, allowed_post_types';
+
+// The orders of GET /communities, each ending in a unique column so that pages
+// never overlap. The member count of a private community is for its members
+// only (GET /communities/:name/stats), so its place must not tell it: private
+// ones come last, newest first.
+export const COMMUNITY_ORDER_SQL: Record<CommunitySort, string> = {
+  new: 'created_at DESC, id DESC',
+  name: 'name ASC',
+  members: `CASE WHEN visibility = 'private' THEN -1 ELSE (
+           SELECT COUNT(*) FROM community_subscriptions member
+           WHERE member.community_id = communities.id
+         ) END DESC, created_at DESC, id DESC`,
+};
 
 export function toCommunityDto(community: CommunityRow): CommunityDto {
   return {
@@ -277,7 +293,7 @@ export class CommunitiesService {
     }
 
     const [communities] = await this.pool.execute<CommunityRow[]>(
-      `SELECT ${COMMUNITY_COLUMNS} FROM communities${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+      `SELECT ${COMMUNITY_COLUMNS} FROM communities${where} ORDER BY ${COMMUNITY_ORDER_SQL[query.sort ?? 'new']} LIMIT ? OFFSET ?`,
       [...values, limit, offset],
     );
     const [countRows] = await this.pool.execute<

@@ -18,8 +18,7 @@ export function ipPrefix(ip: string | undefined | null): string | null {
   if (!ip) {
     return null;
   }
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  const address = mapped ? mapped[1] : ip;
+  const address = unwrapMappedIPv4(ip);
   if (isIPv4(address)) {
     const [a, b, c] = address.split('.');
     return `${a}.${b}.${c}.0/24`;
@@ -29,6 +28,22 @@ export function ipPrefix(ip: string | undefined | null): string | null {
     return `${groups.slice(0, 3).join(':')}::/48`;
   }
   return null;
+}
+
+// The address that per-IP login limits count. An IPv6 client usually has a
+// whole /64 and could take a new address for every few attempts, so all of a
+// /64 counts as one. IPv4 addresses stay whole, IPv4-mapped ones included.
+export function rateLimitAddress(ip: string): string {
+  const address = unwrapMappedIPv4(ip);
+  if (!isIPv6(address)) {
+    return address;
+  }
+  return `${expandIPv6(address).slice(0, 4).join(':')}::/64`;
+}
+
+function unwrapMappedIPv4(ip: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  return mapped ? mapped[1] : ip;
 }
 
 function expandIPv6(address: string): string[] {

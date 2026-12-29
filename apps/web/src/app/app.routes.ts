@@ -9,6 +9,17 @@ export const routes: Routes = [
     loadChildren: () => import('./features/home/home.routes').then((m) => m.homeRoutes),
   },
   {
+    path: 'communities',
+    loadChildren: () =>
+      import('./features/communities/communities.routes').then((m) => m.communitiesRoutes),
+  },
+  {
+    // Not below /communities: any name there belongs to a community.
+    path: 'create-community',
+    loadChildren: () =>
+      import('./features/communities/communities.routes').then((m) => m.createCommunityRoutes),
+  },
+  {
     path: 'posts',
     loadChildren: () => import('./features/posts/posts.routes').then((m) => m.postsRoutes),
   },
@@ -23,6 +34,11 @@ export const routes: Routes = [
   {
     path: 'account',
     loadChildren: () => import('./features/account/account.routes').then((m) => m.accountRoutes),
+  },
+  {
+    path: 'notifications',
+    loadChildren: () =>
+      import('./features/notifications/notifications.routes').then((m) => m.notificationsRoutes),
   },
   {
     path: 'moderation',

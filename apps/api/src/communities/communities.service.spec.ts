@@ -95,6 +95,18 @@ describe('CommunitiesService', () => {
     expect(queries[1].values).toEqual([null, '%garden%', '%garden%']);
   });
 
+  it.each([
+    ['name', 'ORDER BY name ASC LIMIT'],
+    ['members', "ORDER BY CASE WHEN visibility = 'private' THEN -1 ELSE ("],
+  ] as const)('sorts by %s', async (sort, order) => {
+    results = [[], [{ total: 0 }]];
+
+    await service.findAll({ sort });
+
+    expect(queries[0].sql).toContain(order);
+    expect(queries[0].values).toEqual([null, 20, 0]);
+  });
+
   it('escapes LIKE wildcards in community search through the shared helper', async () => {
     results = [[], [{ total: 0 }]];
 

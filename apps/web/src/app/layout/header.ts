@@ -13,6 +13,9 @@ import { Account } from '../core/auth/account';
 import { RETURN_URL } from '../core/auth/return-url';
 import { Session } from '../core/auth/session';
 import { describeError } from '../core/errors/describe-error';
+import { formatUnreadCount } from '../core/notifications/notification-presentation';
+import { NotificationsService } from '../core/notifications/notifications.service';
+import { WebPushService } from '../core/notifications/web-push.service';
 import { Toasts } from '../core/toasts/toasts';
 import { ErrorDescription, ErrorState } from '../shared/states/error-state';
 import { Avatar } from '../shared/ui/avatar';
@@ -47,9 +50,13 @@ interface NavigationEntry {
           type="button"
           aria-controls="menu"
           [attr.aria-expanded]="menuOpen()"
+          [attr.aria-label]="menuLabel()"
           (click)="menuOpen.set(!menuOpen())"
         >
           Menu
+          @if (session.user() && notifications.unreadCount() > 0) {
+            <span class="count" aria-hidden="true">{{ unreadBadge() }}</span>
+          }
         </button>
         <div id="menu" class="menu" [class.open]="menuOpen()">
           <nav aria-label="Main">
@@ -67,6 +74,20 @@ interface NavigationEntry {
               }
             </ul>
           </nav>
+          @if (session.user()) {
+            <a
+              class="inbox"
+              routerLink="/notifications"
+              routerLinkActive
+              ariaCurrentWhenActive="page"
+              [attr.aria-label]="inboxLabel()"
+            >
+              Notifications
+              @if (notifications.unreadCount() > 0) {
+                <span class="count" aria-hidden="true">{{ unreadBadge() }}</span>
+              }
+            </a>
+          }
           <label class="theme">
             Theme
             <select #select [value]="theme.choice()" (change)="theme.choose(select.value)">
@@ -157,10 +178,37 @@ interface NavigationEntry {
     nav a:hover {
       background: var(--color-hover);
     }
-    nav a[aria-current] {
+    nav a[aria-current],
+    .inbox[aria-current] {
       background: var(--color-accent-soft);
       color: var(--color-link);
       font-weight: var(--weight-medium);
+    }
+    .inbox {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-block-size: var(--control-size);
+      padding-inline: var(--space-3);
+      border-radius: var(--radius-sm);
+      color: var(--color-text);
+      text-decoration: none;
+    }
+    .inbox:hover {
+      background: var(--color-hover);
+    }
+    .count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: 1.5rem;
+      padding-inline: var(--space-2);
+      border-radius: var(--radius-full);
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-bold);
+      line-height: 1.4;
     }
     .theme {
       display: flex;
@@ -247,8 +295,30 @@ export class Header {
   private readonly account = inject(Account);
   private readonly mediaUrls = inject(MediaUrls);
   private readonly toasts = inject(Toasts);
+  private readonly webPush = inject(WebPushService);
   protected readonly session = inject(Session);
+  protected readonly notifications = inject(NotificationsService);
   protected readonly theme = inject(Theme);
+
+  protected readonly unreadBadge = computed(() =>
+    formatUnreadCount(this.notifications.unreadCount()),
+  );
+  protected readonly inboxLabel = computed(() => {
+    const count = this.notifications.unreadCount();
+    if (count <= 0) {
+      return 'Notifications';
+    }
+    return count === 1
+      ? 'Notifications, 1 unread notification'
+      : `Notifications, ${count} unread notifications`;
+  });
+  protected readonly menuLabel = computed(() => {
+    const count = this.notifications.unreadCount();
+    if (!this.session.user() || count <= 0) {
+      return null;
+    }
+    return count === 1 ? 'Menu, 1 unread notification' : `Menu, ${count} unread notifications`;
+  });
 
   private readonly toggle = viewChild.required<string, ElementRef<HTMLElement>>('toggle', {
     read: ElementRef,
@@ -259,6 +329,7 @@ export class Header {
   // A feature adds its entry here together with its first page.
   protected readonly entries = computed((): NavigationEntry[] => [
     { label: 'Home', path: '/' },
+    { label: 'Communities', path: '/communities' },
     ...(this.account.moderates() ? [{ label: 'Moderation', path: '/moderation' }] : []),
     ...(this.account.isAdmin() ? [{ label: 'Administration', path: '/admin' }] : []),
   ]);
@@ -304,6 +375,7 @@ export class Header {
   protected async signOut(): Promise<void> {
     this.error.set(null);
     try {
+      await this.webPush.releaseBrowser();
       await this.session.signOut();
       this.toasts.show('You are signed out.');
     } catch (error) {
