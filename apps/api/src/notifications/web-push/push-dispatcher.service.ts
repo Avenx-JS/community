@@ -20,6 +20,7 @@ import {
   type PushConfig,
   type PushTransport,
 } from './push-config';
+import { SUBSCRIPTION_SESSION_LIVE_SQL } from './push-subscriptions.service';
 import {
   base64url,
   encryptPushPayload,
@@ -57,10 +58,13 @@ export const CLAIM_PUSH_SQL = `SELECT ${N_COLUMNS}, n.recipient_id,
 export const markDispatchedSql = (count: number) =>
   `UPDATE notifications SET push_dispatched_at = UTC_TIMESTAMP() WHERE id IN (${new Array(count).fill('?').join(', ')})`;
 
+// Only browsers that are still signed in: once the session a subscription was
+// registered with has expired or was ended, it is paused.
 export const subscriptionsOfSql = (count: number) =>
   `SELECT id, user_id, endpoint, p256dh, auth FROM push_subscriptions
        WHERE user_id IN (${new Array(count).fill('?').join(', ')})
-         AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())`;
+         AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())
+         AND ${SUBSCRIPTION_SESSION_LIVE_SQL}`;
 
 export const expiredSubscriptionsSql = (count: number) =>
   `DELETE FROM push_subscriptions WHERE user_id IN (${new Array(count).fill('?').join(', ')}) AND expires_at <= UTC_TIMESTAMP()`;

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { ConflictException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,6 +11,7 @@ import {
   type RowDataPacket,
 } from 'mysql2/promise';
 import { NotificationInboxService } from '../notifications/notification-inbox.service';
+import { hashOpaqueToken } from '../auth/auth.service';
 import { SessionEvents } from '../auth/session-events';
 import { NotificationStreamService } from '../notifications/notification-stream.service';
 import {
@@ -39,13 +41,19 @@ const snapshot = readFileSync(
   'utf8',
 ).replace(/^CREATE DATABASE[^;]*;\s*USE community;/, '');
 
-// The snapshot with 040 undone: its appended block and the version.
+// The snapshot with 040 undone, and 052, which alters a table of it: their
+// appended blocks and the versions.
 const preceding = snapshot
   .replace(
     /-- Live notifications: push subscriptions, stream tickets and push dispatch \(040_add_live_notifications\)\.\r?\n[\s\S]*?(?=-- [^\n]*\(\d{3}_[a-z_]+\)\.\r?\n|CREATE TABLE schema_migrations)/,
     '',
   )
-  .replace(/,\r?\n\s*\('040_add_live_notifications'\)/, '');
+  .replace(
+    /-- The session of a push subscription \(052_bind_push_subscriptions_to_sessions\)\.\r?\n[\s\S]*?(?=-- [^\n]*\(\d{3}_[a-z_]+\)\.\r?\n|CREATE TABLE schema_migrations)/,
+    '',
+  )
+  .replace(/,\r?\n\s*\('040_add_live_notifications'\)/, '')
+  .replace(/,\r?\n\s*\('052_bind_push_subscriptions_to_sessions'\)/, '');
 
 // Migration 040 through the real runner over a database at 039 holding an
 // inbox, then push dispatch and the stream's statements on a real server.
@@ -95,9 +103,23 @@ integration('live notifications (MySQL)', () => {
   ) =>
     connection.query(
       `INSERT INTO notifications (id, recipient_id, type, actor_id, subject_type, subject_id, community_id)
-       VALUES (?, ?, ?, ?, 'post', 'p-1', ?)`,
-      [id, recipient, type, actor, community],
+       VALUES (?, ?, ?, ?, 'post', ?, ?)`,
+      // One notification per recipient, type and subject.
+      [id, recipient, type, actor, id, community],
     );
+  // A session of sam's, whose access token is its name.
+  const signIn = async (name: string) => {
+    await connection.query(
+      `INSERT INTO auth_sessions (token_hash, user_id, session_id, expires_at)
+       VALUES (?, 'sam', ?, UTC_TIMESTAMP() + INTERVAL 15 MINUTE)`,
+      [hashOpaqueToken(name), name],
+    );
+    await connection.query(
+      `INSERT INTO auth_refresh_tokens (token_hash, session_id, user_id, expires_at)
+       VALUES (?, ?, 'sam', UTC_TIMESTAMP() + INTERVAL 30 DAY)`,
+      [hashOpaqueToken(`refresh ${name}`), name],
+    );
+  };
   const migrate = async () => {
     const runner: MigrationConnection = {
       execute: async (sql, values) => {
@@ -176,6 +198,9 @@ integration('live notifications (MySQL)', () => {
 
   it('applies 040, matching a fresh installation, without a push backlog', async () => {
     expect(firstRun.join('\n')).toContain(VERSION);
+    expect(firstRun.join('\n')).toContain(
+      '052_bind_push_subscriptions_to_sessions',
+    );
     expect(await schema(database)).toEqual(await schema(fresh));
     expect(
       await rows(
@@ -185,8 +210,10 @@ integration('live notifications (MySQL)', () => {
   });
 
   it('pushes each new notification once, honouring the preferences', async () => {
+    await signIn('phone');
     await subscriptions.register(
       'sam',
+      'phone',
       {
         endpoint: 'https://fcm.googleapis.com/fcm/send/sam',
         keys: { p256dh: UA_PUBLIC, auth: AUTH },
@@ -221,6 +248,65 @@ integration('live notifications (MySQL)', () => {
     await connection.query(
       "UPDATE user_preferences SET push_notifications = TRUE WHERE user_id = 'sam'",
     );
+  });
+
+  it('pauses a subscription with its session, until it is registered again', async () => {
+    const browser = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/sam',
+      keys: { p256dh: UA_PUBLIC, auth: AUTH },
+    };
+    const push = async (id: string) => {
+      await notify(id, 'sam');
+      return (await dispatcher.dispatchOnce()).sent;
+    };
+
+    // An expired access token alone does not end a session.
+    await connection.query(
+      "UPDATE auth_sessions SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 DAY WHERE session_id = 'phone'",
+    );
+    await expect(push('n-idle')).resolves.toBe(1);
+
+    await connection.query(
+      "UPDATE auth_refresh_tokens SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 DAY WHERE session_id = 'phone'",
+    );
+    await expect(push('n-expired')).resolves.toBe(0);
+
+    await signIn('again');
+    const [paused] = (await subscriptions.list('sam', 'again')).items;
+    expect(paused).toMatchObject({ active: false, current: false });
+    await expect(
+      subscriptions.register('sam', 'again', browser, 'Firefox'),
+    ).resolves.toMatchObject({ id: paused.id, active: true, current: true });
+    await expect(push('n-resumed')).resolves.toBe(1);
+
+    // As logout and a password reset end it.
+    await connection.query(
+      "DELETE FROM auth_sessions WHERE session_id = 'again'",
+    );
+    await expect(push('n-ended')).resolves.toBe(0);
+  });
+
+  it('replaces paused subscriptions at the limit, never active ones', async () => {
+    await signIn('laptop');
+    const one = new PushSubscriptionsService(pool, {
+      ...config,
+      perAccount: 1,
+    });
+    const register = (name: string) =>
+      one.register(
+        'sam',
+        'laptop',
+        {
+          endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
+          keys: { p256dh: UA_PUBLIC, auth: AUTH },
+        },
+        name,
+      );
+    await register('laptop');
+    expect(
+      (await one.list('sam', 'laptop')).items.map((item) => item.user_agent),
+    ).toEqual(['laptop']);
+    await expect(register('other')).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('removes a subscription the push service reports gone', async () => {

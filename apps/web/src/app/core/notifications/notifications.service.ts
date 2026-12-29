@@ -302,12 +302,15 @@ export class NotificationsService {
         this.scheduleReconnect(expectedEpoch);
         return;
       }
-      // Do not loop on 'replaced' (another tab took the slot) or 'session_ended'.
-      this.streamStatusState.set('off');
       if (isStreamEndPayload(payload) && payload.reason === 'session_ended') {
-        // The 401 signs this tab out now, not only on the next action.
-        void this.refreshUnreadCount(expectedEpoch);
+        // Often only the access token has expired or been replaced, and a new
+        // ticket continues the stream. If the session is over, the 401 for the
+        // ticket signs this tab out now, not only on the next action.
+        void this.connectStream(expectedEpoch, true);
+        return;
       }
+      // Do not loop on 'replaced': another tab took the slot.
+      this.streamStatusState.set('off');
     });
 
     source.addEventListener('error', () => {

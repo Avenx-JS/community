@@ -14,8 +14,6 @@ interface MockNotificationGlobal {
 describe('WebPushService', () => {
   const validKey = 'B' + 'A'.repeat(86);
   const user = signal<{ id: string; username: string } | null>(null);
-  const settled = signal(true);
-  const restoreError = signal<unknown>(null);
 
   function configureBrowser(options: {
     secure?: boolean;
@@ -72,15 +70,13 @@ describe('WebPushService', () => {
   beforeEach(() => {
     localStorage.clear();
     user.set({ id: 'u-1', username: 'sam' });
-    settled.set(true);
-    restoreError.set(null);
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
         provideHttpClientTesting(),
         {
           provide: Session,
-          useValue: { user, settled, restoreError, credential: () => Promise.resolve(null) },
+          useValue: { user, credential: () => Promise.resolve(null) },
         },
       ],
     });
@@ -261,45 +257,79 @@ describe('WebPushService', () => {
       await turn();
     }
 
-    it('unsubscribes when the session has expired or was ended elsewhere', async () => {
+    const list = { method: 'GET', url: '/api/users/me/push-subscriptions' };
+    const register = { method: 'POST', url: '/api/users/me/push-subscriptions' };
+    const listed = (...items: object[]) => ({ enabled: true, public_key: validKey, items });
+
+    async function signInAgain() {
+      const browser = await subscribedBrowser();
+      await sessionChange(() => user.set(null));
+      await sessionChange(() => user.set({ id: 'u-1', username: 'sam' }));
+      return browser;
+    }
+
+    it('keeps the subscription, which the API has paused, while nobody is signed in', async () => {
       const { http, unsubscribe } = await subscribedBrowser();
       await sessionChange(() => user.set(null));
-      expect(unsubscribe).toHaveBeenCalledTimes(1);
-      expect(localStorage).toHaveLength(0);
-      // There is no session left to remove the record with.
+      expect(unsubscribe).not.toHaveBeenCalled();
       http.verify();
     });
 
-    it('unsubscribes when another account signs in', async () => {
-      const { unsubscribe } = await subscribedBrowser();
-      await sessionChange(() => user.set({ id: 'u-2', username: 'alex' }));
+    it('resumes it without asking when the same account signs in again', async () => {
+      const { service, http, unsubscribe } = await signInAgain();
+      http.expectOne(list).flush(listed({ id: 'sub-1', active: false, current: false }));
+      await turn();
+      const request = http.expectOne(register);
+      expect(request.request.body).toMatchObject({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+      });
+      request.flush({ id: 'sub-1' });
+      expect(await service.browserState()).toMatchObject({ subscribed: true });
+      expect(unsubscribe).not.toHaveBeenCalled();
+    });
+
+    it('has nothing to do when it belongs to the current session', async () => {
+      const { http, unsubscribe } = await signInAgain();
+      http.expectOne(list).flush(listed({ id: 'sub-1', active: true, current: true }));
+      await turn();
+      http.verify();
+      expect(unsubscribe).not.toHaveBeenCalled();
+    });
+
+    it('does not resume a subscription that was removed meanwhile', async () => {
+      const { http, unsubscribe } = await signInAgain();
+      http.expectOne(list).flush(listed({ id: 'sub-2', active: true, current: false }));
+      await turn();
+      http.verify();
       expect(unsubscribe).toHaveBeenCalledTimes(1);
       expect(localStorage).toHaveLength(0);
     });
 
-    it('stays subscribed while the same account is signed in', async () => {
-      const { unsubscribe } = await subscribedBrowser();
-      await sessionChange(() => user.set({ id: 'u-1', username: 'renamed' }));
+    it('does not resume it when the browser is signed out meanwhile', async () => {
+      const { service, http } = await signInAgain();
+      const pending = http.expectOne(list);
+      const released = service.releaseBrowser();
+      await turn();
+      http.expectOne(removal).flush(null, { status: 204, statusText: 'No Content' });
+      await released;
+      pending.flush(listed({ id: 'sub-1', active: false, current: false }));
+      await turn();
+      http.verify();
+    });
+
+    it('stays subscribed when the API cannot be reached', async () => {
+      const { service, http, unsubscribe } = await signInAgain();
+      http.expectOne(list).flush(null, { status: 500, statusText: 'Server Error' });
+      expect(await service.browserState()).toMatchObject({ subscribed: true });
       expect(unsubscribe).not.toHaveBeenCalled();
     });
 
-    it('waits until it is known whether someone is signed in', async () => {
-      const { unsubscribe } = await subscribedBrowser();
-      await sessionChange(() => {
-        settled.set(false);
-        user.set(null);
-      });
-      expect(unsubscribe).not.toHaveBeenCalled();
-
-      // Without a network, that stays unknown.
-      await sessionChange(() => {
-        restoreError.set(new Error('network'));
-        settled.set(true);
-      });
-      expect(unsubscribe).not.toHaveBeenCalled();
-
-      await sessionChange(() => restoreError.set(null));
+    it('unsubscribes when another account signs in', async () => {
+      const { http, unsubscribe } = await subscribedBrowser();
+      await sessionChange(() => user.set({ id: 'u-2', username: 'alex' }));
       expect(unsubscribe).toHaveBeenCalledTimes(1);
+      expect(localStorage).toHaveLength(0);
+      http.verify();
     });
 
     it('tries again later when the browser does not unsubscribe', async () => {
@@ -308,7 +338,7 @@ describe('WebPushService', () => {
       await sessionChange(() => user.set({ id: 'u-2', username: 'alex' }));
       expect(localStorage).toHaveLength(1);
 
-      await sessionChange(() => user.set(null));
+      await sessionChange(() => user.set({ id: 'u-3', username: 'kim' }));
       expect(unsubscribe).toHaveBeenCalledTimes(2);
       expect(localStorage).toHaveLength(0);
     });
