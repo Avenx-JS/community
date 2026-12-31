@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, ElementRef, inject, input, resource, viewChild } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { MatCard } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api/generated/api';
@@ -26,6 +27,7 @@ import { Avatar } from '../../shared/ui/avatar';
 import { Badge } from '../../shared/ui/badge';
 import { ChoiceLinks } from '../../shared/ui/choice-links';
 import { hueOf } from '../../shared/ui/hue';
+import { Icon } from '../../shared/ui/icon';
 import { Pager, readPage } from '../../shared/ui/pager';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { CommunityBadges } from './community-badges';
@@ -54,7 +56,9 @@ const PREVIEW_LENGTH = 160;
     DecimalPipe,
     EmptyState,
     ErrorState,
+    Icon,
     LoadingState,
+    MatButton,
     MatCard,
     Membership,
     Pager,
@@ -97,7 +101,19 @@ const PREVIEW_LENGTH = 160;
     } @else if (community.hasValue()) {
       <div class="columns">
         <section class="stack" aria-labelledby="posts-heading">
-          <h2 id="posts-heading" #postsHeading>Posts</h2>
+          <div class="posts-head">
+            <h2 id="posts-heading" #postsHeading>Posts</h2>
+            @if (session.user() && !locked()) {
+              <a
+                matButton="filled"
+                routerLink="/create-post"
+                [queryParams]="{ community: community.value().name }"
+              >
+                <app-icon matButtonIcon name="add" />
+                Create post
+              </a>
+            }
+          </div>
           @if (locked()) {
             <app-empty-state
               icon="lock"
@@ -294,6 +310,13 @@ const PREVIEW_LENGTH = 160;
     .controls {
       display: grid;
       gap: var(--space-1);
+    }
+    .posts-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
     }
     .posts,
     .moderators {

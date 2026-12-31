@@ -110,7 +110,13 @@ describe('API errors', () => {
     ['HTML from a proxy', 502, '<html>Bad Gateway</html>', { kind: 'server' }],
     ['empty 403', 403, null, { kind: 'forbidden', reason: null, details: {} }],
     ['HTML 403', 403, '<html></html>', { kind: 'forbidden', reason: null, details: {} }],
-    ['other status', 415, standard(415, 'Unsupported'), { kind: 'unexpected' }],
+    [
+      'unsupported media type',
+      415,
+      standard(415, 'Unsupported'),
+      { kind: 'unsupported-media-type' },
+    ],
+    ['other status', 418, standard(418, 'Teapot'), { kind: 'unexpected' }],
   ])('maps %s (%i)', async (_name, status, body, failure) => {
     const error = await fail(status, body);
     expect(error.failure).toEqual(failure);

@@ -24,6 +24,11 @@ export const routes: Routes = [
     loadChildren: () => import('./features/posts/posts.routes').then((m) => m.postsRoutes),
   },
   {
+    // Not below /posts: any segment there belongs to a post ID.
+    path: 'create-post',
+    loadChildren: () => import('./features/posts/posts.routes').then((m) => m.createPostRoutes),
+  },
+  {
     path: 'users',
     loadChildren: () => import('./features/users/users.routes').then((m) => m.usersRoutes),
   },

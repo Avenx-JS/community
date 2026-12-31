@@ -27,6 +27,8 @@ export type ApiFailure =
   | { kind: 'not-found' }
   /** 413: the answer would be too large, such as a thread of more than 500 comments. */
   | { kind: 'too-large' }
+  /** 415: an uploaded file is not an accepted media type. */
+  | { kind: 'unsupported-media-type' }
   | ({ kind: 'conflict' } & Refusal)
   /** `retryAfterSeconds` is null if the API did not say. */
   | { kind: 'rate-limited'; retryAfterSeconds: number | null }
@@ -80,6 +82,8 @@ function toFailure(response: HttpErrorResponse): ApiFailure {
       return { kind: 'conflict', ...readRefusal(body) };
     case 413:
       return { kind: 'too-large' };
+    case 415:
+      return { kind: 'unsupported-media-type' };
     case 429:
       return {
         kind: 'rate-limited',

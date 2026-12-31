@@ -207,6 +207,9 @@ export class Navigation {
   protected readonly entries = computed((): NavigationEntry[] => [
     { label: 'Home', path: '/', icon: 'home' },
     { label: 'Communities', path: '/communities', icon: 'groups' },
+    ...(this.session.user()
+      ? [{ label: 'Create post', path: '/create-post', icon: 'add' as const }]
+      : []),
     ...(this.account.moderates()
       ? [{ label: 'Moderation', path: '/moderation', icon: 'shield_person' as const }]
       : []),

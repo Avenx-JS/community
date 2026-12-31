@@ -38,6 +38,8 @@ function messageFor(failure: ApiFailure): string {
       return 'This does not exist or is no longer available.';
     case 'too-large':
       return 'This is too large to show at once.';
+    case 'unsupported-media-type':
+      return 'This file type is not supported.';
     case 'conflict':
       return 'This is not possible in the current state. Reload the page to see what changed.';
     case 'rate-limited':

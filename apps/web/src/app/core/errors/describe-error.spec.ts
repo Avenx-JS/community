@@ -50,4 +50,11 @@ describe('describeError', () => {
     expect(describeFailure({ kind: 'not-found' }).canRetry).toBe(false);
     expect(describeFailure({ kind: 'forbidden', reason: null, details: {} }).canRetry).toBe(false);
   });
+
+  it('explains unsupported media types cleanly', () => {
+    expect(describeFailure({ kind: 'unsupported-media-type' })).toEqual({
+      message: 'This file type is not supported.',
+      canRetry: false,
+    });
+  });
 });
