@@ -53,6 +53,7 @@ describe('Shell', () => {
           { path: '', pathMatch: 'full', component: First },
           { path: 'second', component: Second },
           { path: 'third', component: Third },
+          { path: 'search', component: First },
         ]),
         { provide: Session, useValue: { user, settled: signal(true), signOut } },
         {
@@ -247,5 +248,18 @@ describe('Shell', () => {
     await clickSignOut(fixture);
     expect(page.querySelector('app-error-state')).toBeNull();
     expect(document.querySelector('app-toast')?.textContent).toContain('You are signed out.');
+  });
+
+  it('submits the header search form to /search with the trimmed query', async () => {
+    const { fixture } = await open();
+    const router = TestBed.inject(Router);
+    expect(page.querySelector('a.search-link')?.getAttribute('href')).toBe('/search');
+
+    const input = page.querySelector<HTMLInputElement>('form.header-search input')!;
+    input.value = '  gardening  ';
+    input.dispatchEvent(new Event('input'));
+    page.querySelector<HTMLFormElement>('form.header-search')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    expect(router.url).toBe('/search?q=gardening');
   });
 });

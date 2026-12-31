@@ -1,4 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDivider } from '@angular/material/divider';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -37,6 +38,7 @@ const THEMES: readonly { value: ThemeChoice; label: string; icon: IconName }[] =
     MatMenuItem,
     MatMenuTrigger,
     MatToolbar,
+    ReactiveFormsModule,
     RouterLink,
   ],
   template: `
@@ -46,7 +48,30 @@ const THEMES: readonly { value: ThemeChoice; label: string; icon: IconName }[] =
           <img src="favicon.svg" alt="" width="32" height="32" />
           <span>Avenx.js <span class="long">Community</span></span>
         </a>
+        <form
+          class="header-search"
+          role="search"
+          method="get"
+          action="/search"
+          (submit)="$event.preventDefault(); search()"
+        >
+          <input
+            type="search"
+            name="q"
+            aria-label="Search"
+            placeholder="Search…"
+            autocomplete="off"
+            [attr.maxlength]="100"
+            [formControl]="searchTerm"
+          />
+          <button matIconButton type="submit" aria-label="Submit search">
+            <app-icon name="search" />
+          </button>
+        </form>
         <span class="spacer"></span>
+        <a matIconButton class="search-link" routerLink="/search" aria-label="Search">
+          <app-icon name="search" />
+        </a>
         <button matIconButton type="button" aria-label="Theme" [matMenuTriggerFor]="themes">
           <app-icon [name]="themeIcon()" />
         </button>
@@ -135,6 +160,33 @@ const THEMES: readonly { value: ThemeChoice; label: string; icon: IconName }[] =
     .spacer {
       flex: 1;
     }
+    .header-search {
+      display: none;
+      align-items: center;
+      flex: 0 1 22rem;
+      min-inline-size: 0;
+      margin-inline-start: var(--space-4);
+      padding-inline-start: var(--space-3);
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container-low);
+    }
+    .header-search:focus-within {
+      border-color: var(--mat-sys-primary);
+    }
+    .header-search input {
+      flex: 1;
+      min-inline-size: 0;
+      border: 0;
+      background: transparent;
+      color: var(--mat-sys-on-surface);
+      font: inherit;
+      font-size: 0.9375rem;
+      outline: none;
+    }
+    .search-link {
+      display: inline-flex;
+    }
     .account {
       display: flex;
       align-items: center;
@@ -161,6 +213,14 @@ const THEMES: readonly { value: ThemeChoice; label: string; icon: IconName }[] =
         display: none;
       }
     }
+    @media (min-width: 48rem) {
+      .header-search {
+        display: flex;
+      }
+      .search-link {
+        display: none;
+      }
+    }
     @media (min-width: 64rem) {
       mat-toolbar {
         padding-inline: var(--space-6);
@@ -177,6 +237,7 @@ export class Header {
   protected readonly session = inject(Session);
   protected readonly theme = inject(Theme);
   protected readonly choices = THEMES;
+  protected readonly searchTerm = new FormControl('', { nonNullable: true });
 
   protected readonly error = signal<ErrorDescription | null>(null);
 
@@ -189,6 +250,26 @@ export class Header {
   });
 
   private readonly url = currentUrl();
+
+  constructor() {
+    effect(() => {
+      const url = this.url();
+      untracked(() => {
+        if (url === '/search' || url.startsWith('/search?') || url.startsWith('/search#')) {
+          const queryParam: unknown = this.router.parseUrl(url).queryParams['q'];
+          const next = typeof queryParam === 'string' ? queryParam : '';
+          if (this.searchTerm.value !== next) {
+            this.searchTerm.setValue(next);
+          }
+        }
+      });
+    });
+  }
+
+  protected search(): void {
+    const q = this.searchTerm.value.trim();
+    void this.router.navigate(['/search'], { queryParams: q ? { q } : {} });
+  }
   protected readonly returnQuery = computed((): Params => {
     const url = this.url();
     if (url === '/') {
