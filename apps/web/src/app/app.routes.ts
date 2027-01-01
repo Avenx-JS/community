@@ -24,6 +24,10 @@ export const routes: Routes = [
     loadChildren: () => import('./features/posts/posts.routes').then((m) => m.postsRoutes),
   },
   {
+    path: 'search',
+    loadChildren: () => import('./features/search/search.routes').then((m) => m.searchRoutes),
+  },
+  {
     path: 'users',
     loadChildren: () => import('./features/users/users.routes').then((m) => m.usersRoutes),
   },
