@@ -191,6 +191,50 @@ describe('CreatePost', () => {
     expect(preview.textContent).toContain('<script>alert(1)</script>');
   });
 
+  it('updates link href, flair, NSFW, and spoiler when editing between two previews', async () => {
+    const { page, setField, clickButton } = await open();
+    clickButton('Link');
+    await settle();
+    setField('#post-title', 'First title');
+    setField('#post-content', 'https://example.com/first');
+    clickButton('Preview');
+    await settle();
+
+    let preview = page.querySelector('[aria-label="Post preview"]')!;
+    expect(preview.querySelector<HTMLAnchorElement>('a[rel~="noopener"]')?.href).toBe(
+      'https://example.com/first',
+    );
+    expect(preview.textContent).not.toContain('NSFW');
+    expect(preview.textContent).not.toContain('Spoiler');
+    expect(preview.textContent).not.toContain('Question');
+
+    clickButton('Back to editor');
+    await settle();
+    setField('#post-content', 'https://example.com/second');
+    const checkboxes = [...page.querySelectorAll<HTMLInputElement>('mat-checkbox input')];
+    checkboxes[0].click();
+    checkboxes[1].click();
+    page.querySelector<HTMLElement>('mat-select[aria-label="Post flair"]')!.click();
+    await settle();
+    const questionOption = [
+      ...document.querySelectorAll<HTMLElement>('.cdk-overlay-container mat-option'),
+    ].find((option) => option.textContent?.trim() === 'Question')!;
+    questionOption.click();
+    await settle();
+
+    clickButton('Preview');
+    await settle();
+
+    preview = page.querySelector('[aria-label="Post preview"]')!;
+    expect(preview.querySelector<HTMLAnchorElement>('a[rel~="noopener"]')?.href).toBe(
+      'https://example.com/second',
+    );
+    expect(preview.textContent).toContain('https://example.com/second');
+    expect(preview.textContent).toContain('NSFW');
+    expect(preview.textContent).toContain('Spoiler');
+    expect(preview.textContent).toContain('Question');
+  });
+
   it('uploads, removes, and attaches media when creating a media post', async () => {
     const { http, page, setField, clickButton, router } = await open();
     clickButton('Media');

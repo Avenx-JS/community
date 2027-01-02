@@ -663,9 +663,11 @@ export class CreatePost {
     () => `At most ${POST_CONTENT_MAX.toLocaleString('en')} characters.`,
   );
 
-  protected readonly safePreviewLink = computed(() => isSafeHttpUrl(this.content.value.trim()));
+  protected safePreviewLink(): string | null {
+    return isSafeHttpUrl(this.content.value.trim());
+  }
 
-  protected readonly previewLabels = computed(() => {
+  protected previewLabels() {
     const selectedFlair = this.flairOptions().find((flair) => flair.id === this.flairId.value);
     return {
       nsfw: this.nsfw.value,
@@ -675,7 +677,7 @@ export class CreatePost {
       pinned_at: null,
       flair: selectedFlair ? { text: selectedFlair.text } : null,
     };
-  });
+  }
 
   constructor() {
     effect(() => {
