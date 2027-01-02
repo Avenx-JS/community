@@ -50,8 +50,8 @@ test.describe('without JavaScript', () => {
     );
 
     await page.goto('/communities');
-    await page.getByRole('searchbox').fill(COMMUNITY);
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('main').getByRole('searchbox').fill(COMMUNITY);
+    await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
     await expect(page).toHaveURL(`/communities?search=${COMMUNITY}`);
     await expect(page.getByRole('link', { name: COMMUNITY })).toBeVisible();
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex');

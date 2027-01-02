@@ -146,8 +146,8 @@ test('an empty feed leads to the public posts', async ({ page }) => {
 test('a newcomer finds a community, joins it and has its posts in the feed', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Communities', exact: true }).click();
-  await page.getByRole('searchbox').fill(COMMUNITY);
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('main').getByRole('searchbox').fill(COMMUNITY);
+  await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
   await expect(page).toHaveURL(/search=/);
   await page.getByRole('main').getByRole('link', { name: COMMUNITY }).click();
   await expect(page.getByRole('heading', { level: 1, name: COMMUNITY })).toBeVisible();
