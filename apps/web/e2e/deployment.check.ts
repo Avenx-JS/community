@@ -58,6 +58,17 @@ test.describe('without JavaScript', () => {
   });
 });
 
+test('the legal pages come from the server', async ({ request }) => {
+  for (const [url, heading] of [
+    ['/privacy', 'Privacy policy'],
+    ['/terms', 'Terms of use'],
+  ]) {
+    const response = await request.get(url);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain(`>${heading}</h1>`);
+  }
+});
+
 test('an unknown community is not found', async ({ request }) => {
   const response = await request.get('/communities/does-not-exist');
   expect(response.status()).toBe(404);

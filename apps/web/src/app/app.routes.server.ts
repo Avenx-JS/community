@@ -11,6 +11,8 @@ export const serverRoutes: ServerRoute[] = [
   { path: '', renderMode: RenderMode.Server },
   { path: 'communities', renderMode: RenderMode.Server },
   { path: 'communities/:name', renderMode: RenderMode.Server },
+  { path: 'privacy', renderMode: RenderMode.Server },
+  { path: 'terms', renderMode: RenderMode.Server },
 
   // Every other route of app.routes.ts, with one segment and with more.
   { path: '*', renderMode: RenderMode.Client, headers: NOT_INDEXED },

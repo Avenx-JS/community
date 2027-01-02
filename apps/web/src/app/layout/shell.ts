@@ -13,13 +13,14 @@ import { RulesConsent } from '../core/rules/rules-consent';
 import { RulesDialog } from '../core/rules/rules-dialog';
 import { AccountNotice } from './account-notice';
 import { currentUrl } from './current-url';
+import { Footer } from './footer';
 import { Header } from './header';
 import { Navigation } from './navigation';
 
 /** What surrounds every page. Pages bring an `<h1>`, but no `<main>`. */
 @Component({
   selector: 'app-shell',
-  imports: [AccountNotice, Header, Navigation, RouterOutlet, RulesDialog],
+  imports: [AccountNotice, Footer, Header, Navigation, RouterOutlet, RulesDialog],
   template: `
     <a class="skip" [href]="skipUrl()" (click)="skip($event)">Skip to content</a>
     <app-header />
@@ -30,6 +31,7 @@ import { Navigation } from './navigation';
         <main #main id="content" tabindex="-1">
           <router-outlet />
         </main>
+        <app-footer />
       </div>
     </div>
     <!-- Most visits need no dialog. Once loaded, it stays. -->

@@ -66,6 +66,18 @@ describe('App', () => {
     expect(TestBed.inject(Title).getTitle()).toBe(`${heading} | Avenx.js Community`);
   });
 
+  it.each([
+    ['/privacy', 'Privacy policy'],
+    ['/terms', 'Terms of use'],
+  ])('opens %s without an account, from the footer of every page', async (url, heading) => {
+    const start = await open('/does-not-exist');
+    expect(start.querySelector(`footer a[href="${url}"]`)?.textContent).toBe(heading);
+    TestBed.resetTestingModule();
+    const page = await open(url);
+    expect(page.querySelector('h1')?.textContent).toBe(heading);
+    expect(TestBed.inject(Title).getTitle()).toBe(`${heading} | Avenx.js Community`);
+  });
+
   it('offers signing in and out on every page', async () => {
     const guest = await open('/does-not-exist');
     expect(guest.querySelector('[aria-label=Account] a')?.getAttribute('href')).toBe(

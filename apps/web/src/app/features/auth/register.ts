@@ -49,6 +49,10 @@ const USERNAME = /^[a-zA-Z0-9_]{3,50}$/;
         [control]="password"
         [error]="errorOf('new-password')"
       />
+      <p>
+        Please read the <a routerLink="/terms">terms of use</a> first. The
+        <a routerLink="/privacy">privacy policy</a> says what we store about you.
+      </p>
       @if (error(); as description) {
         <app-error-state [error]="description" [retryable]="false" />
       }

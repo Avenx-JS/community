@@ -42,6 +42,7 @@ The price is a Node process that has to be run, monitored and kept up to date.
 | Home (public posts), community directory | Server | Yes |
 | Community | Server | Public and restricted ones that are not NSFW |
 | Post, with its first comments | Server | Yes, unless an exception below applies |
+| Privacy policy, terms of use | Server | Once they are no longer drafts |
 | User profile | Browser | No |
 | Search, sign-in, settings, notifications, modmail, moderation, administration | Browser | No |
 | Unknown path | Browser, with status `404` | No |
