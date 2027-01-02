@@ -1,8 +1,9 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { Title } from '@angular/platform-browser';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PostResponse } from '../../core/api/generated/models';
 import { provideApi } from '../../core/api/provide-api';
@@ -21,10 +22,12 @@ describe('PostPage', () => {
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         provideHttpClientTesting(),
         provideRouter(
           [
             { path: 'posts/:id', component: PostPage },
+            { path: 'communities/:name', component: Elsewhere },
             { path: '**', component: Elsewhere },
           ],
           withComponentInputBinding(),
@@ -167,5 +170,174 @@ describe('PostPage', () => {
     await settle();
     await answer(post('p-1', { own_vote: 1 }));
     http.match('/api/posts/p-1/comments');
+  });
+
+  it('hides edit and delete controls from non-authors and shows delete only for removed author posts', async () => {
+    user.set({ id: 'u-other', username: 'alex' });
+    const first = await open();
+    await first.answer(post('p-1', { author_id: 'u-2' }));
+    first.comments().flush({ comments: [] });
+    await first.settle();
+    expect(first.text()).not.toContain('Edit post');
+    expect(first.text()).not.toContain('Delete');
+
+    user.set({ id: 'u-2', username: 'kim' });
+    await first.settle();
+    await first.answer(post('p-1', { author_id: 'u-2', removed: true }));
+    first.http.match('/api/posts/p-1/comments');
+    await first.settle();
+    expect(first.text()).not.toContain('Edit post');
+    expect(first.text()).toContain('Delete');
+  });
+
+  it('lets the author edit title and content, and reports moderator label refusals', async () => {
+    user.set({ id: 'u-2', username: 'kim' });
+    const { http, page, answer, comments, settle } = await open();
+    await answer(post('p-1', { author_id: 'u-2', nsfw: true }));
+    comments().flush({ comments: [] });
+    await settle();
+
+    const clickButton = (label: string) => {
+      const btn = [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        b.textContent?.includes(label),
+      )!;
+      btn.click();
+    };
+
+    clickButton('Edit post');
+    await settle();
+    http.expectOne('/api/communities/gardening/flairs?kind=post').flush({ items: [] });
+    http
+      .expectOne('/api/communities/gardening/moderators?limit=100')
+      .flush({ creator: null, items: [], page: 1, limit: 100, total: 0 });
+    await settle();
+
+    const titleInput = page.querySelector<HTMLInputElement>('#edit-post-title')!;
+    titleInput.value = 'Updated title';
+    titleInput.dispatchEvent(new Event('input'));
+    const nsfwCheckbox = page.querySelector<HTMLInputElement>('mat-checkbox input')!;
+    nsfwCheckbox.click();
+    TestBed.tick();
+
+    clickButton('Save changes');
+    await settle();
+
+    const patchReq = http.expectOne('/api/posts/p-1');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({ title: 'Updated title' });
+    patchReq.flush(
+      post('p-1', {
+        author_id: 'u-2',
+        title: 'Updated title',
+        nsfw: true,
+        edited_at: '2026-12-03T10:00:00.000Z',
+      }),
+    );
+    await settle();
+
+    const clearNsfw = http.expectOne('/api/posts/p-1/nsfw');
+    expect(clearNsfw.request.method).toBe('DELETE');
+    clearNsfw.flush({}, { status: 403, statusText: 'Forbidden' });
+    await settle();
+
+    expect(page.textContent).toContain(
+      'A moderator set this label, so only a moderator can remove it.',
+    );
+
+    // Keep NSFW checked and retry save without resending unchanged PATCH.
+    nsfwCheckbox.click();
+    TestBed.tick();
+    clickButton('Save changes');
+    await settle();
+    http.expectNone('/api/posts/p-1');
+  });
+
+  it('deletes the post after confirmation and navigates to its community', async () => {
+    user.set({ id: 'u-2', username: 'kim' });
+    const { http, page, answer, comments, settle } = await open();
+    const router = TestBed.inject(Router);
+    await answer(post('p-1', { author_id: 'u-2' }));
+    comments().flush({ comments: [] });
+    await settle();
+
+    const deleteBtn = [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Delete'),
+    )!;
+    deleteBtn.click();
+    await settle();
+
+    const confirmBtn = [
+      ...document.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container button'),
+    ].find((b) => b.textContent?.trim() === 'Delete')!;
+    confirmBtn.click();
+    await settle();
+
+    const deleteReq = http.expectOne('/api/posts/p-1');
+    expect(deleteReq.request.method).toBe('DELETE');
+    deleteReq.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    expect(router.url).toBe('/communities/gardening');
+  });
+
+  it('loads paginated revision history and notes when older edits are missing', async () => {
+    const { http, page, answer, comments, settle } = await open();
+    await answer(post('p-1', { edited_at: '2026-12-03T10:00:00.000Z' }));
+    comments().flush({ comments: [] });
+    await settle();
+
+    const historyBtn = [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Revision history'),
+    )!;
+    historyBtn.click();
+    await settle();
+
+    const revReq = http.expectOne('/api/posts/p-1/revisions?page=1&limit=10');
+    revReq.flush({
+      current: {
+        title: 'Current title',
+        content: 'Current text',
+        version_at: '2026-12-03T10:00:00.000Z',
+        edited: true,
+      },
+      items: [
+        {
+          title: 'Old title',
+          content: 'Old text',
+          version_at: '2026-12-01T10:00:00.000Z',
+          replaced_at: '2026-12-03T10:00:00.000Z',
+        },
+      ],
+      page: 1,
+      limit: 10,
+      total: 12,
+      complete: false,
+    });
+    await settle();
+
+    const overlayText = document.querySelector('.cdk-overlay-container')?.textContent ?? '';
+    expect(overlayText).toContain('Earlier edits made before revision history');
+    expect(overlayText).toContain('Current title');
+    expect(overlayText).toContain('Old title');
+
+    const nextBtn = [
+      ...document.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container button'),
+    ].find((b) => b.textContent?.trim() === 'Next')!;
+    nextBtn.click();
+    await settle();
+    http.expectOne('/api/posts/p-1/revisions?page=2&limit=10').flush({
+      current: {
+        title: 'Current title',
+        content: 'Current text',
+        version_at: '2026-12-03T10:00:00.000Z',
+        edited: true,
+      },
+      items: [],
+      page: 2,
+      limit: 10,
+      total: 12,
+      complete: false,
+    });
+    await settle();
+    expect(document.querySelector('.cdk-overlay-container')?.textContent).toContain('Page 2 of 2');
   });
 });

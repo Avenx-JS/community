@@ -416,4 +416,14 @@ describe('community pages', () => {
       expect(TestBed.inject(Router).url).toBe('/create-community');
     });
   });
+
+  it('links signed-in readers from a community page to create a post there', async () => {
+    const opened = await open('/communities/gardening');
+    expect(opened.page.querySelector('a[href^="/create-post"]')).toBeNull();
+
+    user.set({ id: 'u-1', username: 'sam' });
+    await opened.settle();
+    const createLink = opened.page.querySelector<HTMLAnchorElement>('a[href^="/create-post"]');
+    expect(createLink?.getAttribute('href')).toBe('/create-post?community=gardening');
+  });
 });

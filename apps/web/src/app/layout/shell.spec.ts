@@ -111,11 +111,11 @@ describe('Shell', () => {
     user.set({ id: 'u-1', username: 'sam' });
     moderates.set(true);
     await fixture.whenStable();
-    expect(entries()).toEqual(['Home', 'Communities', 'Moderation']);
+    expect(entries()).toEqual(['Home', 'Communities', 'Create post', 'Moderation']);
     moderates.set(false);
     isAdmin.set(true);
     await fixture.whenStable();
-    expect(entries()).toEqual(['Home', 'Communities', 'Admin']);
+    expect(entries()).toEqual(['Home', 'Communities', 'Create post', 'Admin']);
   });
 
   it('shows the notifications link and unread count only when signed in', async () => {
