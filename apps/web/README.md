@@ -146,6 +146,15 @@ user has accepted them. If they do not, `run` throws the refusal like any other 
 Withdrawing a vote, deleting, editing and reporting need no acceptance. The dialog
 accepts the version it shows; if a newer one exists, it shows that one first.
 
+### Privacy policy and terms
+
+`features/legal` has both pages, linked in the footer and at the registration. They
+describe what the code does, as recorded in
+[Personal data](../../docs/personal-data.md): change both when you store, show or send
+something new about a person. What only the maintainers know is in `legal-details.ts`. As
+long as a value is `null`, the pages mark the gap, say that they are a draft and stay out
+of search engines.
+
 ### Content Security Policy
 
 nginx serves the client with a policy that allows scripts, styles, images and
@@ -336,10 +345,10 @@ end-to-end test covers one flow across pages; everything else belongs in unit sp
 ```
 src/app/
   core/      auth, API client, interceptors, guards, error handling
-  layout/    shell, header, navigation
+  layout/    shell, header, navigation, footer
   shared/    reusable UI components, pipes
   features/  home, not-found, auth, account, feed, communities, posts,
-             notifications, modmail, moderation, admin
+             notifications, modmail, moderation, admin, legal
 ```
 
 This is the agreed layout, not a list of what exists: a folder is created

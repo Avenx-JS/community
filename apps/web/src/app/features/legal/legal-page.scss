@@ -1,0 +1,37 @@
+:host {
+  display: block;
+  max-inline-size: 46rem;
+  margin-inline: auto;
+  line-height: 1.6;
+}
+
+section {
+  padding-block-start: var(--space-4);
+}
+
+// Keeps the heading below the top bar when a link leads to it. The router scrolls
+// by position and ignores scroll-margin. The padding lies over the text above it
+// and must not catch clicks there.
+h2 {
+  margin-block-start: calc(-1 * var(--header-size));
+  padding-block-start: var(--header-size);
+  pointer-events: none;
+}
+
+ul {
+  display: grid;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-6);
+}
+
+dt {
+  font-weight: 650;
+}
+
+dd {
+  margin: 0 0 var(--space-3);
+}
+
+code {
+  overflow-wrap: anywhere;
+}

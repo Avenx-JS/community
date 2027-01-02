@@ -64,6 +64,15 @@ export const routes: Routes = [
     path: 'admin',
     loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
   },
+  // Public, and linked on every page (layout/footer.ts).
+  {
+    path: 'privacy',
+    loadChildren: () => import('./features/legal/legal.routes').then((m) => m.privacyRoutes),
+  },
+  {
+    path: 'terms',
+    loadChildren: () => import('./features/legal/legal.routes').then((m) => m.termsRoutes),
+  },
   // Must stay last: it matches everything.
   {
     path: '**',

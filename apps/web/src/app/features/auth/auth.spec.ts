@@ -112,6 +112,12 @@ describe('auth pages', () => {
     expect(router.url).toBe('/');
   });
 
+  it('links the terms and the privacy policy at the registration', async () => {
+    const { page } = await open('/auth/register');
+    expect(page.querySelector('form a[href="/terms"]')?.textContent).toBe('terms of use');
+    expect(page.querySelector('form a[href="/privacy"]')?.textContent).toBe('privacy policy');
+  });
+
   it('explains a wrong password', async () => {
     const { type, submit, answer, alert, http } = await open('/auth/login');
     type('username', 'sam');
